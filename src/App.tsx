@@ -147,6 +147,15 @@ export default function App() {
     }
   }, [handleMeetCount]);
 
+  const refreshPatCount = useCallback(async () => {
+    const patRes = await supabase
+      .from('tblpat')
+      .select('hn', { count: 'exact', head: true });
+    if (!patRes.error) {
+      handlePatCount(patRes.count ?? 0);
+    }
+  }, [handlePatCount]);
+
   const currentNav = NAV_ITEMS.find((item) => item.id === activeSection)!;
 
   return (
@@ -342,8 +351,11 @@ export default function App() {
           )}
           {activeSection === 'import' && (
             <ImportSection
-              onImportSuccess={refreshMeetCount}
+              onImportMeetSuccess={refreshMeetCount}
+              onImportPatSuccess={refreshPatCount}
               onGoToMeetings={() => setActiveSection('tblMeete')}
+              onGoToStaff={() => setActiveSection('tblpat')}
+              patCount={counts.tblpat}
             />
           )}
         </main>

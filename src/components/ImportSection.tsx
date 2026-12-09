@@ -10,22 +10,28 @@ import {
   AlertTriangle,
   ArrowRight,
   ClipboardPaste,
+  CalendarClock,
+  Users,
 } from 'lucide-react';
 import { supabase, parseSupabaseError } from '../lib/supabase';
 import { showSaveErrorAlert, showSaveSuccessAlert } from '../lib/alerts';
-import type { TblMeet } from '../types/database';
+import type { TblMeet, TblPat } from '../types/database';
 
 interface ImportSectionProps {
-  onImportSuccess?: () => void;
+  onImportMeetSuccess?: () => void;
+  onImportPatSuccess?: () => void;
   onGoToMeetings?: () => void;
+  onGoToStaff?: () => void;
+  patCount?: number | null;
 }
 
+type ImportTarget = 'tblMeet' | 'tblpat';
 type ImportSourceTab = 'file' | 'paste';
 type ImportMode = 'upsert' | 'insert';
 
 const BATCH_SIZE = 100;
 
-const HEADER_ALIASES: Record<keyof TblMeet, string[]> = {
+const MEET_HEADER_ALIASES: Record<keyof TblMeet, string[]> = {
   idappoint: ['idappoint', 'id_appoint', 'appointid', 'appoint_id', 'id', 'รหัสนัด'],
   hn: ['hn', 'pt_hn', 'patient_hn'],
   fname: ['fname', 'fullname', 'full_name', 'ptname', 'name', 'ชื่อ-นามสกุล', 'ชื่อสกุล', 'ชื่อ'],
@@ -37,15 +43,34 @@ const HEADER_ALIASES: Record<keyof TblMeet, string[]> = {
   result: ['result', 'note', 'outcome', 'ผล', 'ผลการติดตาม'],
 };
 
+const PAT_HEADER_ALIASES: Record<keyof TblPat, string[]> = {
+  hn: ['hn', 'pt_hn', 'patient_hn'],
+  fname: ['fname', 'fullname', 'full_name', 'ptname', 'name', 'ชื่อ-นามสกุล', 'ชื่อสกุล', 'ชื่อ'],
+  dept: ['dept', 'department', 'แผนก', 'หน่วยงาน'],
+  position: ['position', 'pos', 'ตำแหน่ง'],
+  mobile: ['mobile', 'tel', 'phone', 'เบอร์โทร', 'โทรศัพท์'],
+  sex: ['sex', 'gender', 'เพศ'],
+  age: ['age', 'อายุ'],
+  dis: ['dis', 'disease', 'โรคประจำตัว'],
+  hight: ['hight', 'height', 'ส่วนสูง'],
+  weight: ['weight', 'น้ำหนัก'],
+  bmi: ['bmi'],
+  diastolic: ['diastolic', 'dia', 'dbp', 'ความดันล่าง'],
+  systolic: ['systolic', 'sys', 'sbp', 'ความดันบน'],
+  dm: ['dm', 'diabetes', 'เบาหวาน'],
+  ht: ['ht', 'hypertension', 'ความดัน'],
+};
+
 function normalizeKey(raw: string): string {
   return raw.trim().toLowerCase().replace(/[\s_-]+/g, '');
 }
 
-function findFieldForHeader(header: string): keyof TblMeet | null {
+function findFieldForHeader<T extends string>(
+  header: string,
+  aliasesMap: Record<T, string[]>
+): T | null {
   const norm = normalizeKey(header);
-  for (const [field, aliases] of Object.entries(HEADER_ALIASES) as Array<
-    [keyof TblMeet, string[]]
-  >) {
+  for (const [field, aliases] of Object.entries(aliasesMap) as Array<[T, string[]]>) {
     if (aliases.some((a) => normalizeKey(a) === norm)) {
       return field;
     }
@@ -67,7 +92,6 @@ function normalizeDateValue(raw: unknown): string | null {
   const str = String(raw).trim();
   if (!str) return null;
 
-  // YYYY-MM-DD (or BE YYYY-MM-DD)
   const isoMatch = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(str);
   if (isoMatch) {
     let y = Number(isoMatch[1]);
@@ -75,7 +99,6 @@ function normalizeDateValue(raw: unknown): string | null {
     return `${y}-${isoMatch[2].padStart(2, '0')}-${isoMatch[3].padStart(2, '0')}`;
   }
 
-  // DD/MM/YYYY or DD-MM-YYYY (handles Thai BE years like 2569)
   const dmyMatch = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/.exec(str);
   if (dmyMatch) {
     let y = Number(dmyMatch[3]);
@@ -98,14 +121,23 @@ function normalizeTimeValue(raw: unknown): string | null {
   return str || null;
 }
 
+function toStrOrNull(v: unknown): string | null {
+  if (v === undefined || v === null) return null;
+  const s = String(v).trim();
+  return s === '' ? null : s;
+}
+
+function toNumOrNull(v: unknown): number | null {
+  if (v === undefined || v === null || v === '') return null;
+  const n = Number(String(v).trim());
+  return Number.isFinite(n) ? n : null;
+}
+
 function mapRawRowToTblMeet(rawRow: Record<string, unknown>, rowIndex: number): TblMeet {
   const mapped: Partial<Record<keyof TblMeet, unknown>> = {};
-
   for (const [key, value] of Object.entries(rawRow)) {
-    const field = findFieldForHeader(key);
-    if (field) {
-      mapped[field] = value;
-    }
+    const field = findFieldForHeader(key, MEET_HEADER_ALIASES);
+    if (field) mapped[field] = value;
   }
 
   const rawId = mapped.idappoint;
@@ -121,28 +153,58 @@ function mapRawRowToTblMeet(rawRow: Record<string, unknown>, rowIndex: number): 
     hnVal = /^\d+$/.test(trimmedHn) ? Number(trimmedHn) : trimmedHn;
   }
 
-  const strOrNull = (v: unknown): string | null => {
-    if (v === undefined || v === null) return null;
-    const s = String(v).trim();
-    return s === '' ? null : s;
-  };
-
   return {
     idappoint: idStr,
     hn: hnVal,
-    fname: strOrNull(mapped.fname),
+    fname: toStrOrNull(mapped.fname),
     appointdate: normalizeDateValue(mapped.appointdate),
     appoint_time: normalizeTimeValue(mapped.appoint_time),
-    appoint_dept: strOrNull(mapped.appoint_dept),
-    deptDesc: strOrNull(mapped.deptDesc),
-    status: strOrNull(mapped.status),
-    result: strOrNull(mapped.result),
+    appoint_dept: toStrOrNull(mapped.appoint_dept),
+    deptDesc: toStrOrNull(mapped.deptDesc),
+    status: toStrOrNull(mapped.status),
+    result: toStrOrNull(mapped.result),
+  };
+}
+
+function mapRawRowToTblPat(rawRow: Record<string, unknown>): TblPat | null {
+  const mapped: Partial<Record<keyof TblPat, unknown>> = {};
+  for (const [key, value] of Object.entries(rawRow)) {
+    const field = findFieldForHeader(key, PAT_HEADER_ALIASES);
+    if (field) mapped[field] = value;
+  }
+
+  const hnNum = toNumOrNull(mapped.hn);
+  if (hnNum === null) return null;
+
+  const hight = toNumOrNull(mapped.hight);
+  const weight = toNumOrNull(mapped.weight);
+  let bmi = toNumOrNull(mapped.bmi);
+  if (bmi === null && hight && weight && hight > 0) {
+    const m = hight / 100;
+    bmi = Number((weight / (m * m)).toFixed(2));
+  }
+
+  return {
+    hn: hnNum,
+    fname: toStrOrNull(mapped.fname) || '-',
+    dept: toStrOrNull(mapped.dept),
+    position: toStrOrNull(mapped.position),
+    mobile: toStrOrNull(mapped.mobile),
+    sex: toStrOrNull(mapped.sex),
+    age: toNumOrNull(mapped.age),
+    dis: toStrOrNull(mapped.dis),
+    hight,
+    weight,
+    bmi,
+    diastolic: toNumOrNull(mapped.diastolic),
+    systolic: toNumOrNull(mapped.systolic),
+    dm: toStrOrNull(mapped.dm),
+    ht: toStrOrNull(mapped.ht),
   };
 }
 
 function decodeTextBuffer(buffer: ArrayBuffer): string {
   const utf8 = new TextDecoder('utf-8').decode(buffer);
-  // If replacement char appears, fallback to Thai Windows-874 encoding
   if (utf8.includes('\uFFFD')) {
     try {
       return new TextDecoder('windows-874').decode(buffer);
@@ -153,17 +215,46 @@ function decodeTextBuffer(buffer: ArrayBuffer): string {
   return utf8.replace(/^\uFEFF/, '');
 }
 
-export function ImportSection({ onImportSuccess, onGoToMeetings }: ImportSectionProps) {
+export function ImportSection({
+  onImportMeetSuccess,
+  onImportPatSuccess,
+  onGoToMeetings,
+  onGoToStaff,
+  patCount,
+}: ImportSectionProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  const [target, setTarget] = useState<ImportTarget>('tblMeet');
   const [sourceTab, setSourceTab] = useState<ImportSourceTab>('file');
   const [importMode, setImportMode] = useState<ImportMode>('upsert');
   const [fileName, setFileName] = useState<string>('');
   const [pasteText, setPasteText] = useState<string>('');
-  const [parsedRows, setParsedRows] = useState<TblMeet[]>([]);
+  const [parsedMeetRows, setParsedMeetRows] = useState<TblMeet[]>([]);
+  const [parsedPatRows, setParsedPatRows] = useState<TblPat[]>([]);
   const [parseError, setParseError] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [lastImportedCount, setLastImportedCount] = useState<number | null>(null);
+  const [lastImportedTarget, setLastImportedTarget] = useState<ImportTarget | null>(null);
+
+  const activeRowsCount =
+    target === 'tblMeet' ? parsedMeetRows.length : parsedPatRows.length;
+
+  const resetParsedState = () => {
+    setParsedMeetRows([]);
+    setParsedPatRows([]);
+    setFileName('');
+    setParseError(null);
+    setLastImportedCount(null);
+    setLastImportedTarget(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const handleTargetSwitch = (nextTarget: ImportTarget) => {
+    if (nextTarget === target) return;
+    setTarget(nextTarget);
+    setPasteText('');
+    resetParsedState();
+  };
 
   const processObjects = (rawObjects: Record<string, unknown>[], sourceLabel: string) => {
     const nonEmpty = rawObjects.filter((obj) =>
@@ -171,12 +262,28 @@ export function ImportSection({ onImportSuccess, onGoToMeetings }: ImportSection
     );
     if (nonEmpty.length === 0) {
       setParseError('ไม่พบข้อมูลแถวที่สามารถนำเข้าได้ กรุณาตรวจสอบหัวตาราง (Header)');
-      setParsedRows([]);
+      setParsedMeetRows([]);
+      setParsedPatRows([]);
       return;
     }
 
-    const mapped = nonEmpty.map((row, idx) => mapRawRowToTblMeet(row, idx));
-    setParsedRows(mapped);
+    if (target === 'tblMeet') {
+      const mapped = nonEmpty.map((row, idx) => mapRawRowToTblMeet(row, idx));
+      setParsedMeetRows(mapped);
+      setParsedPatRows([]);
+    } else {
+      const mapped = nonEmpty
+        .map((row) => mapRawRowToTblPat(row))
+        .filter((r): r is TblPat => r !== null);
+      if (mapped.length === 0) {
+        setParseError('ไม่พบรหัส HN ที่ถูกต้องในไฟล์ tblpat กรุณาตรวจสอบคอลัมน์ hn');
+        setParsedPatRows([]);
+        return;
+      }
+      setParsedPatRows(mapped);
+      setParsedMeetRows([]);
+    }
+
     setFileName(sourceLabel);
     setParseError(null);
     setLastImportedCount(null);
@@ -200,7 +307,7 @@ export function ImportSection({ onImportSuccess, onGoToMeetings }: ImportSection
               ? json.rows
               : null;
         if (!arr) {
-          setParseError('ไฟล์ JSON ต้องเป็น Array ของข้อมูล tblMeet');
+          setParseError(`ไฟล์ JSON ต้องเป็น Array ของข้อมูล ${target}`);
           return;
         }
         processObjects(arr as Record<string, unknown>[], file.name);
@@ -219,7 +326,6 @@ export function ImportSection({ onImportSuccess, onGoToMeetings }: ImportSection
         return;
       }
 
-      // Excel .xlsx / .xls
       const buffer = await file.arrayBuffer();
       const wb = XLSX.read(buffer, { type: 'array' });
       const firstSheet = wb.Sheets[wb.SheetNames[0]];
@@ -233,7 +339,8 @@ export function ImportSection({ onImportSuccess, onGoToMeetings }: ImportSection
           ? `ไม่สามารถอ่านไฟล์ได้: ${err.message}`
           : 'ไม่สามารถอ่านไฟล์ได้ กรุณาตรวจสอบรูปแบบไฟล์'
       );
-      setParsedRows([]);
+      setParsedMeetRows([]);
+      setParsedPatRows([]);
     }
   };
 
@@ -253,7 +360,7 @@ export function ImportSection({ onImportSuccess, onGoToMeetings }: ImportSection
             ? json.data
             : null;
         if (!arr) {
-          setParseError('ข้อมูล JSON ต้องเป็น Array ของรายการ tblMeet');
+          setParseError(`ข้อมูล JSON ต้องเป็น Array ของรายการ ${target}`);
           return;
         }
         processObjects(arr as Record<string, unknown>[], 'ข้อมูลที่วาง (JSON)');
@@ -272,33 +379,30 @@ export function ImportSection({ onImportSuccess, onGoToMeetings }: ImportSection
           ? `ไม่สามารถแปลงข้อมูลที่วางได้: ${err.message}`
           : 'รูปแบบข้อมูลไม่ถูกต้อง'
       );
-      setParsedRows([]);
+      setParsedMeetRows([]);
+      setParsedPatRows([]);
     }
   };
 
   const handleDownloadTemplate = () => {
     const csvContent =
-      '\uFEFFidappoint,hn,fname,appointdate,appoint_time,appoint_dept,deptDesc,status,result\n' +
-      'APT261209001,693187,นาย พัสกร ทองพูล,2026-12-15,09:00,D01,คลินิกสุขภาพบุคลากร,รอนัด,\n';
+      target === 'tblMeet'
+        ? '\uFEFFidappoint,hn,fname,appointdate,appoint_time,appoint_dept,deptDesc,status,result\n' +
+          'APT261209001,693187,นาย พัสกร ทองพูล,2026-12-15,09:00,D01,คลินิกสุขภาพบุคลากร,รอนัด,\n'
+        : '\uFEFFhn,fname,dept,position,mobile,sex,age,dis,hight,weight,bmi,diastolic,systolic,dm,ht\n' +
+          '693187,นาย พัสกร ทองพูล,อายุรกรรม,พยาบาลวิชาชีพ,0812345678,ชาย,35,,172,68,22.99,80,120,n,n\n';
+
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'tblMeet_template.csv';
+    a.download = `${target}_template.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
 
-  const handleClear = () => {
-    setParsedRows([]);
-    setFileName('');
-    setParseError(null);
-    setLastImportedCount(null);
-    if (fileInputRef.current) fileInputRef.current.value = '';
-  };
-
   const handleImportAppoint = async () => {
-    if (parsedRows.length === 0) {
+    if (parsedMeetRows.length === 0) {
       await showSaveErrorAlert(
         'ยังไม่มีข้อมูลสำหรับนำเข้า',
         'กรุณาเลือกไฟล์ tblMeet (.xlsx, .csv, .json) หรือวางข้อมูลก่อนกดปุ่มนำเข้า appoint'
@@ -309,7 +413,7 @@ export function ImportSection({ onImportSuccess, onGoToMeetings }: ImportSection
     const confirm = await Swal.fire({
       icon: 'question',
       title: 'ยืนยันการนำเข้า appoint',
-      text: `ต้องการนำเข้าข้อมูลจาก tblMeet จำนวน ${parsedRows.length.toLocaleString()} รายการ เข้าสู่ตาราง tblMeet บน Supabase ใช่หรือไม่?`,
+      text: `ต้องการนำเข้าข้อมูลจาก tblMeet จำนวน ${parsedMeetRows.length.toLocaleString()} รายการ เข้าสู่ตาราง tblMeet บน Supabase ใช่หรือไม่?`,
       showCancelButton: true,
       confirmButtonText: 'นำเข้า appoint',
       cancelButtonText: 'ยกเลิก',
@@ -322,7 +426,7 @@ export function ImportSection({ onImportSuccess, onGoToMeetings }: ImportSection
 
     Swal.fire({
       title: 'กำลังนำเข้าข้อมูล appoint...',
-      text: `กำลังเตรียมข้อมูล 0 / ${parsedRows.length.toLocaleString()} รายการ`,
+      text: `กำลังเตรียมข้อมูล 0 / ${parsedMeetRows.length.toLocaleString()} รายการ`,
       allowOutsideClick: false,
       allowEscapeKey: false,
       showConfirmButton: false,
@@ -334,8 +438,8 @@ export function ImportSection({ onImportSuccess, onGoToMeetings }: ImportSection
     let importedTotal = 0;
 
     try {
-      for (let i = 0; i < parsedRows.length; i += BATCH_SIZE) {
-        const batch = parsedRows.slice(i, i + BATCH_SIZE).map((r) => ({
+      for (let i = 0; i < parsedMeetRows.length; i += BATCH_SIZE) {
+        const batch = parsedMeetRows.slice(i, i + BATCH_SIZE).map((r) => ({
           idappoint: r.idappoint,
           hn: r.hn === '' ? null : r.hn,
           fname: r.fname,
@@ -357,19 +461,20 @@ export function ImportSection({ onImportSuccess, onGoToMeetings }: ImportSection
           const parsedErr = parseSupabaseError(error);
           await showSaveErrorAlert(
             'นำเข้า appoint ไม่สำเร็จ',
-            `หยุดที่ชุดข้อมูลแถวที่ ${i + 1}-${Math.min(i + BATCH_SIZE, parsedRows.length)}: ${parsedErr.message}`
+            `หยุดที่ชุดข้อมูลแถวที่ ${i + 1}-${Math.min(i + BATCH_SIZE, parsedMeetRows.length)}: ${parsedErr.message}`
           );
           return;
         }
 
         importedTotal += batch.length;
         Swal.update({
-          text: `กำลังบันทึกเข้า tblMeet: ${importedTotal.toLocaleString()} / ${parsedRows.length.toLocaleString()} รายการ`,
+          text: `กำลังบันทึกเข้า tblMeet: ${importedTotal.toLocaleString()} / ${parsedMeetRows.length.toLocaleString()} รายการ`,
         });
       }
 
       setLastImportedCount(importedTotal);
-      onImportSuccess?.();
+      setLastImportedTarget('tblMeet');
+      onImportMeetSuccess?.();
 
       await showSaveSuccessAlert(
         'นำเข้า appoint สำเร็จ',
@@ -381,21 +486,159 @@ export function ImportSection({ onImportSuccess, onGoToMeetings }: ImportSection
     }
   };
 
-  const previewRows = parsedRows.slice(0, 100);
+  const handleImportStaff = async () => {
+    if (parsedPatRows.length === 0) {
+      await showSaveErrorAlert(
+        'ยังไม่มีข้อมูลบุคลากรสำหรับนำเข้า',
+        'กรุณาเลือกไฟล์ tblpat (.xlsx, .csv, .json) หรือวางข้อมูลก่อนกดปุ่มนำเข้าบุคลากร'
+      );
+      return;
+    }
+
+    const confirm = await Swal.fire({
+      icon: 'question',
+      title: 'ยืนยันการนำเข้าบุคลากร (tblpat)',
+      text: `ต้องการนำเข้าข้อมูลจาก tblpat จำนวน ${parsedPatRows.length.toLocaleString()} รายการ เข้าสู่ตาราง tblpat บน Supabase ใช่หรือไม่?`,
+      showCancelButton: true,
+      confirmButtonText: 'นำเข้าบุคลากร',
+      cancelButtonText: 'ยกเลิก',
+      confirmButtonColor: '#1b6b4a',
+      cancelButtonColor: '#64748b',
+      reverseButtons: true,
+    });
+
+    if (!confirm.isConfirmed) return;
+
+    Swal.fire({
+      title: 'กำลังนำเข้าข้อมูลบุคลากร...',
+      text: `กำลังเตรียมข้อมูล 0 / ${parsedPatRows.length.toLocaleString()} รายการ`,
+      allowOutsideClick: false,
+      allowEscapeKey: false,
+      showConfirmButton: false,
+      didOpen: () => {
+        Swal.showLoading();
+      },
+    });
+
+    let importedTotal = 0;
+
+    try {
+      for (let i = 0; i < parsedPatRows.length; i += BATCH_SIZE) {
+        const batch = parsedPatRows.slice(i, i + BATCH_SIZE);
+
+        const query =
+          importMode === 'upsert'
+            ? supabase.from('tblpat').upsert(batch, { onConflict: 'hn' })
+            : supabase.from('tblpat').insert(batch);
+
+        const { error } = await query;
+        if (error) {
+          const parsedErr = parseSupabaseError(error);
+          await showSaveErrorAlert(
+            'นำเข้าบุคลากรไม่สำเร็จ',
+            `หยุดที่ชุดข้อมูลแถวที่ ${i + 1}-${Math.min(i + BATCH_SIZE, parsedPatRows.length)}: ${parsedErr.message}`
+          );
+          return;
+        }
+
+        importedTotal += batch.length;
+        Swal.update({
+          text: `กำลังบันทึกเข้า tblpat: ${importedTotal.toLocaleString()} / ${parsedPatRows.length.toLocaleString()} รายการ`,
+        });
+      }
+
+      setLastImportedCount(importedTotal);
+      setLastImportedTarget('tblpat');
+      onImportPatSuccess?.();
+
+      await showSaveSuccessAlert(
+        'นำเข้าบุคลากรสำเร็จ',
+        `นำเข้าข้อมูลเข้าตาราง tblpat จำนวน ${importedTotal.toLocaleString()} รายการเรียบร้อยแล้ว`
+      );
+    } catch (err) {
+      const parsedErr = parseSupabaseError(err);
+      await showSaveErrorAlert('นำเข้าบุคลากรไม่สำเร็จ', parsedErr.message);
+    }
+  };
+
+  const handleDeleteAllTblPat = async () => {
+    const countNote =
+      patCount != null ? ` (ปัจจุบันมี ${patCount.toLocaleString()} รายการ)` : '';
+
+    const confirm = await Swal.fire({
+      icon: 'warning',
+      title: 'ยืนยันการลบข้อมูลตาราง tblpat',
+      html: `คุณต้องการลบข้อมูลทั้งหมดในตาราง <b>tblpat</b>${countNote} ออกจากฐานข้อมูล Supabase ใช่หรือไม่?<br/><span style="font-size:0.85rem;color:#b91c1c;">การลบนี้ไม่สามารถย้อนกลับได้ กรุณาพิมพ์คำว่า <b>ลบทั้งหมด</b> เพื่อยืนยัน</span>`,
+      input: 'text',
+      inputPlaceholder: 'พิมพ์คำว่า ลบทั้งหมด',
+      showCancelButton: true,
+      confirmButtonText: 'ลบข้อมูล tblpat',
+      cancelButtonText: 'ยกเลิก',
+      confirmButtonColor: '#b91c1c',
+      cancelButtonColor: '#64748b',
+      reverseButtons: true,
+      preConfirm: (val) => {
+        if (String(val || '').trim() !== 'ลบทั้งหมด') {
+          Swal.showValidationMessage('กรุณาพิมพ์คำว่า "ลบทั้งหมด" เพื่อยืนยันการลบข้อมูล');
+          return false;
+        }
+        return true;
+      },
+    });
+
+    if (!confirm.isConfirmed) return;
+
+    Swal.fire({
+      title: 'กำลังลบข้อมูลตาราง tblpat...',
+      text: 'กรุณารอสักครู่ ระบบกำลังลบข้อมูลออกจาก Supabase',
+      allowOutsideClick: false,
+      allowEscapeKey: false,
+      showConfirmButton: false,
+      didOpen: () => {
+        Swal.showLoading();
+      },
+    });
+
+    try {
+      const { error } = await supabase.from('tblpat').delete().not('hn', 'is', null);
+      if (error) {
+        const parsedErr = parseSupabaseError(error);
+        await showSaveErrorAlert('ลบข้อมูล tblpat ไม่สำเร็จ', parsedErr.message);
+        return;
+      }
+
+      onImportPatSuccess?.();
+      await showSaveSuccessAlert(
+        'ลบข้อมูล tblpat สำเร็จ',
+        'ลบข้อมูลทั้งหมดในตาราง tblpat บน Supabase เรียบร้อยแล้ว'
+      );
+    } catch (err) {
+      const parsedErr = parseSupabaseError(err);
+      await showSaveErrorAlert('ลบข้อมูล tblpat ไม่สำเร็จ', parsedErr.message);
+    }
+  };
+
+  const previewMeetRows = parsedMeetRows.slice(0, 100);
+  const previewPatRows = parsedPatRows.slice(0, 100);
 
   return (
     <section className="space-y-5">
-      {/* Header & Action Bar */}
+      {/* Target Switcher & Action Bar */}
       <div className="bg-white border border-[#d4e7db] rounded-2xl p-4 sm:p-5 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
           <div>
             <h2 className="text-xl font-semibold text-[#163024]">
-              นำเข้าข้อมูลการนัดหมาย (tblMeet)
+              {target === 'tblMeet'
+                ? 'นำเข้าข้อมูลการนัดหมาย (tblMeet)'
+                : 'นำเข้าข้อมูลบุคลากร (tblpat)'}
             </h2>
             <p className="text-sm text-[#4e705f] mt-0.5">
-              นำเข้าข้อมูลจากไฟล์ tblMeet (.xlsx, .xls, .csv, .json) หรือวางข้อมูลเพื่อบันทึกลงตาราง tblMeet บน Supabase
+              {target === 'tblMeet'
+                ? 'นำเข้าข้อมูลจากไฟล์ tblMeet (.xlsx, .xls, .csv, .json) เข้าสู่ตาราง tblMeet บน Supabase'
+                : 'นำเข้าข้อมูลจากไฟล์ tblpat (.xlsx, .xls, .csv, .json) เข้าสู่ตาราง tblpat หรือจัดการลบข้อมูลตาราง tblpat'}
             </p>
           </div>
+
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <button
               type="button"
@@ -405,70 +648,122 @@ export function ImportSection({ onImportSuccess, onGoToMeetings }: ImportSection
               <Download className="w-4 h-4" />
               <span>ไฟล์ตัวอย่าง CSV</span>
             </button>
-            <button
-              type="button"
-              onClick={handleImportAppoint}
-              disabled={parsedRows.length === 0}
-              className="inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold rounded-xl bg-[#1b6b4a] text-white hover:bg-[#145339] disabled:opacity-45 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
-            >
-              <Upload className="w-4 h-4" />
-              <span>นำเข้า appoint</span>
-            </button>
+
+            {target === 'tblMeet' ? (
+              <button
+                type="button"
+                onClick={handleImportAppoint}
+                disabled={parsedMeetRows.length === 0}
+                className="inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold rounded-xl bg-[#1b6b4a] text-white hover:bg-[#145339] disabled:opacity-45 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
+              >
+                <Upload className="w-4 h-4" />
+                <span>นำเข้า appoint</span>
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={handleDeleteAllTblPat}
+                  className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-xl border border-[#f5c2c2] bg-[#fef2f2] text-[#b91c1c] hover:bg-[#fee2e2] transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  <span>ลบข้อมูล tblpat</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleImportStaff}
+                  disabled={parsedPatRows.length === 0}
+                  className="inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold rounded-xl bg-[#1b6b4a] text-white hover:bg-[#145339] disabled:opacity-45 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Upload className="w-4 h-4" />
+                  <span>นำเข้าบุคลากร</span>
+                </button>
+              </>
+            )}
           </div>
         </div>
 
-        {/* Source & Mode Controls */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-[#ebf4ee]">
-          <div className="inline-flex items-center gap-1 p-1 bg-[#eef7f1] rounded-xl border border-[#d4e7db] self-start">
+        {/* Target Table Segmented Control */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pt-2 border-t border-[#ebf4ee]">
+          <div className="inline-flex items-center gap-1 p-1 bg-[#e5f3ea] rounded-xl border border-[#c5dfd0] self-start">
             <button
               type="button"
-              onClick={() => setSourceTab('file')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
-                sourceTab === 'file'
-                  ? 'bg-white text-[#145339] shadow-xs'
-                  : 'text-[#4e705f] hover:text-[#163024]'
+              onClick={() => handleTargetSwitch('tblMeet')}
+              className={`inline-flex items-center gap-2 px-4 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
+                target === 'tblMeet'
+                  ? 'bg-[#1b6b4a] text-white shadow-xs'
+                  : 'text-[#244a38] hover:text-[#145339]'
               }`}
             >
-              <FileSpreadsheet className="w-4 h-4" />
-              <span>เลือกไฟล์ tblMeet</span>
+              <CalendarClock className="w-4 h-4" />
+              <span>นำเข้า appoint (tblMeet)</span>
             </button>
             <button
               type="button"
-              onClick={() => setSourceTab('paste')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
-                sourceTab === 'paste'
-                  ? 'bg-white text-[#145339] shadow-xs'
-                  : 'text-[#4e705f] hover:text-[#163024]'
+              onClick={() => handleTargetSwitch('tblpat')}
+              className={`inline-flex items-center gap-2 px-4 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
+                target === 'tblpat'
+                  ? 'bg-[#1b6b4a] text-white shadow-xs'
+                  : 'text-[#244a38] hover:text-[#145339]'
               }`}
             >
-              <ClipboardPaste className="w-4 h-4" />
-              <span>วางข้อมูล (CSV/JSON)</span>
+              <Users className="w-4 h-4" />
+              <span>นำเข้าบุคลากร (tblpat)</span>
             </button>
           </div>
 
-          <div className="inline-flex items-center gap-1 p-1 bg-[#eef7f1] rounded-xl border border-[#d4e7db] self-start">
-            <button
-              type="button"
-              onClick={() => setImportMode('upsert')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
-                importMode === 'upsert'
-                  ? 'bg-white text-[#145339] shadow-xs'
-                  : 'text-[#4e705f] hover:text-[#163024]'
-              }`}
-            >
-              เพิ่มใหม่ + อัปเดตรหัสซ้ำ (Upsert)
-            </button>
-            <button
-              type="button"
-              onClick={() => setImportMode('insert')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
-                importMode === 'insert'
-                  ? 'bg-white text-[#145339] shadow-xs'
-                  : 'text-[#4e705f] hover:text-[#163024]'
-              }`}
-            >
-              เพิ่มใหม่ทั้งหมด (Insert)
-            </button>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="inline-flex items-center gap-1 p-1 bg-[#eef7f1] rounded-xl border border-[#d4e7db]">
+              <button
+                type="button"
+                onClick={() => setSourceTab('file')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
+                  sourceTab === 'file'
+                    ? 'bg-white text-[#145339] shadow-xs'
+                    : 'text-[#4e705f] hover:text-[#163024]'
+                }`}
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5" />
+                <span>เลือกไฟล์</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSourceTab('paste')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
+                  sourceTab === 'paste'
+                    ? 'bg-white text-[#145339] shadow-xs'
+                    : 'text-[#4e705f] hover:text-[#163024]'
+                }`}
+              >
+                <ClipboardPaste className="w-3.5 h-3.5" />
+                <span>วางข้อมูล</span>
+              </button>
+            </div>
+
+            <div className="inline-flex items-center gap-1 p-1 bg-[#eef7f1] rounded-xl border border-[#d4e7db]">
+              <button
+                type="button"
+                onClick={() => setImportMode('upsert')}
+                className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
+                  importMode === 'upsert'
+                    ? 'bg-white text-[#145339] shadow-xs'
+                    : 'text-[#4e705f] hover:text-[#163024]'
+                }`}
+              >
+                Upsert (อัปเดตซ้ำ)
+              </button>
+              <button
+                type="button"
+                onClick={() => setImportMode('insert')}
+                className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
+                  importMode === 'insert'
+                    ? 'bg-white text-[#145339] shadow-xs'
+                    : 'text-[#4e705f] hover:text-[#163024]'
+                }`}
+              >
+                Insert (เพิ่มใหม่)
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -504,16 +799,18 @@ export function ImportSection({ onImportSuccess, onGoToMeetings }: ImportSection
             }}
           />
 
-          <div className="max-w-md mx-auto space-y-3">
+          <div className="max-w-lg mx-auto space-y-3">
             <div className="w-12 h-12 rounded-2xl bg-[#eaf6ef] text-[#1b6b4a] flex items-center justify-center mx-auto">
               <FileSpreadsheet className="w-6 h-6" />
             </div>
             <div>
               <p className="text-base font-semibold text-[#163024]">
-                ลากไฟล์ tblMeet มาวางที่นี่ หรือเลือกไฟล์จากเครื่อง
+                ลากไฟล์ {target} มาวางที่นี่ หรือเลือกไฟล์จากเครื่อง
               </p>
               <p className="text-sm text-[#4e705f] mt-1">
-                รองรับไฟล์ .xlsx, .xls, .csv (UTF-8 / Windows-874) และ .json ที่มีคอลัมน์ idappoint, hn, fname, appointdate, appoint_time, appoint_dept, deptDesc, status, result
+                {target === 'tblMeet'
+                  ? 'รองรับ .xlsx, .xls, .csv, .json ที่มีคอลัมน์ idappoint, hn, fname, appointdate, appoint_time, appoint_dept, deptDesc, status, result'
+                  : 'รองรับ .xlsx, .xls, .csv, .json ที่มีคอลัมน์ hn, fname, dept, position, mobile, sex, age, dis, hight, weight, bmi, diastolic, systolic, dm, ht'}
               </p>
             </div>
             <div className="flex items-center justify-center gap-2.5 pt-1">
@@ -522,12 +819,12 @@ export function ImportSection({ onImportSuccess, onGoToMeetings }: ImportSection
                 onClick={() => fileInputRef.current?.click()}
                 className="px-4 py-2 text-sm font-medium rounded-xl bg-[#1b6b4a] text-white hover:bg-[#145339] transition-colors"
               >
-                เลือกไฟล์ tblMeet
+                เลือกไฟล์ {target}
               </button>
-              {parsedRows.length > 0 && (
+              {activeRowsCount > 0 && (
                 <button
                   type="button"
-                  onClick={handleClear}
+                  onClick={resetParsedState}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium rounded-xl border border-[#cde3d5] bg-white text-[#b91c1c] hover:bg-[#fef2f2]"
                 >
                   <Trash2 className="w-4 h-4" />
@@ -540,22 +837,26 @@ export function ImportSection({ onImportSuccess, onGoToMeetings }: ImportSection
       ) : (
         <div className="bg-white border border-[#d4e7db] rounded-2xl p-5 space-y-3">
           <label className="block text-sm font-medium text-[#163024]">
-            วางข้อมูลจาก tblMeet (CSV / Tab-delimited จาก Excel / JSON Array)
+            วางข้อมูลจาก {target} (CSV / Tab-delimited จาก Excel / JSON Array)
           </label>
           <textarea
             rows={7}
             value={pasteText}
             onChange={(e) => setPasteText(e.target.value)}
-            placeholder={`idappoint,hn,fname,appointdate,appoint_time,appoint_dept,deptDesc,status,result\nAPT001,693187,นาย พัสกร ทองพูล,2026-12-15,09:00,D01,คลินิกทั่วไป,รอนัด,`}
+            placeholder={
+              target === 'tblMeet'
+                ? 'idappoint,hn,fname,appointdate,appoint_time,appoint_dept,deptDesc,status,result\nAPT001,693187,นาย พัสกร ทองพูล,2026-12-15,09:00,D01,คลินิกทั่วไป,รอนัด,'
+                : 'hn,fname,dept,position,mobile,sex,age,dis,hight,weight,bmi,diastolic,systolic,dm,ht\n693187,นาย พัสกร ทองพูล,อายุรกรรม,พยาบาล,0812345678,ชาย,35,,172,68,22.99,80,120,n,n'
+            }
             className="w-full p-3.5 text-xs font-mono rounded-xl border border-[#cde3d5] bg-[#f8fcfa] text-[#163024] focus:outline-none focus:ring-2 focus:ring-[#1b6b4a]/25 focus:border-[#1b6b4a]"
           />
           <div className="flex items-center justify-end gap-2.5">
-            {parsedRows.length > 0 && (
+            {activeRowsCount > 0 && (
               <button
                 type="button"
                 onClick={() => {
                   setPasteText('');
-                  handleClear();
+                  resetParsedState();
                 }}
                 className="px-3.5 py-2 text-sm font-medium rounded-xl border border-[#cde3d5] text-[#4e705f] hover:bg-[#f2f9f5]"
               >
@@ -586,10 +887,11 @@ export function ImportSection({ onImportSuccess, onGoToMeetings }: ImportSection
           <div className="flex items-center gap-2.5 text-sm font-medium text-[#145339]">
             <CheckCircle2 className="w-5 h-5 text-[#15803d] shrink-0" />
             <span>
-              นำเข้าข้อมูลจำนวน {lastImportedCount.toLocaleString()} รายการ เข้าสู่ตาราง tblMeet เรียบร้อยแล้ว
+              นำเข้าข้อมูลจำนวน {lastImportedCount.toLocaleString()} รายการ เข้าสู่ตาราง{' '}
+              {lastImportedTarget} เรียบร้อยแล้ว
             </span>
           </div>
-          {onGoToMeetings && (
+          {lastImportedTarget === 'tblMeet' && onGoToMeetings && (
             <button
               type="button"
               onClick={onGoToMeetings}
@@ -599,21 +901,31 @@ export function ImportSection({ onImportSuccess, onGoToMeetings }: ImportSection
               <ArrowRight className="w-4 h-4" />
             </button>
           )}
+          {lastImportedTarget === 'tblpat' && onGoToStaff && (
+            <button
+              type="button"
+              onClick={onGoToStaff}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium rounded-xl bg-[#1b6b4a] text-white hover:bg-[#145339] whitespace-nowrap shrink-0"
+            >
+              <span>ดูข้อมูลในทะเบียนบุคลากร</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          )}
         </div>
       )}
 
-      {/* Preview Table */}
-      {parsedRows.length > 0 && (
+      {/* Preview Table: tblMeet */}
+      {target === 'tblMeet' && parsedMeetRows.length > 0 && (
         <div className="bg-white border border-[#d4e7db] rounded-2xl overflow-hidden">
           <div className="px-5 py-3.5 bg-[#f4faf6] border-b border-[#d4e7db] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div className="text-sm text-[#163024]">
-              <span className="font-semibold">ตัวอย่างข้อมูลพร้อมนำเข้า:</span>{' '}
+              <span className="font-semibold">ตัวอย่างข้อมูล tblMeet พร้อมนำเข้า:</span>{' '}
               <span className="text-[#4e705f]">{fileName}</span>
             </div>
             <div className="flex items-center gap-3">
               <span className="text-xs font-mono text-[#1b6b4a] font-semibold tabular-nums">
-                พร้อมนำเข้า {parsedRows.length.toLocaleString()} รายการ
-                {parsedRows.length > 100 ? ' (แสดง 100 แถวแรก)' : ''}
+                พร้อมนำเข้า {parsedMeetRows.length.toLocaleString()} รายการ
+                {parsedMeetRows.length > 100 ? ' (แสดง 100 แถวแรก)' : ''}
               </span>
               <button
                 type="button"
@@ -643,7 +955,7 @@ export function ImportSection({ onImportSuccess, onGoToMeetings }: ImportSection
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#eaf3ed] text-sm">
-                {previewRows.map((row, idx) => (
+                {previewMeetRows.map((row, idx) => (
                   <tr key={`${row.idappoint}-${idx}`} className="hover:bg-[#f4faf6]">
                     <td className="py-2.5 px-4 font-mono text-xs text-[#618472] tabular-nums">
                       {idx + 1}
@@ -674,6 +986,95 @@ export function ImportSection({ onImportSuccess, onGoToMeetings }: ImportSection
                     </td>
                     <td className="py-2.5 px-4 text-[#355948] max-w-[200px] truncate">
                       {row.result || '-'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Preview Table: tblpat */}
+      {target === 'tblpat' && parsedPatRows.length > 0 && (
+        <div className="bg-white border border-[#d4e7db] rounded-2xl overflow-hidden">
+          <div className="px-5 py-3.5 bg-[#f4faf6] border-b border-[#d4e7db] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="text-sm text-[#163024]">
+              <span className="font-semibold">ตัวอย่างข้อมูล tblpat พร้อมนำเข้า:</span>{' '}
+              <span className="text-[#4e705f]">{fileName}</span>
+            </div>
+            <div className="flex items-center gap-3">
+              <span className="text-xs font-mono text-[#1b6b4a] font-semibold tabular-nums">
+                พร้อมนำเข้า {parsedPatRows.length.toLocaleString()} รายการ
+                {parsedPatRows.length > 100 ? ' (แสดง 100 แถวแรก)' : ''}
+              </span>
+              <button
+                type="button"
+                onClick={handleImportStaff}
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs sm:text-sm font-semibold rounded-xl bg-[#1b6b4a] text-white hover:bg-[#145339] transition-colors whitespace-nowrap"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>นำเข้าบุคลากร</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto max-h-[460px]">
+            <table className="w-full text-left border-collapse">
+              <thead className="sticky top-0 z-10">
+                <tr className="bg-[#eef7f1] border-b border-[#d4e7db] text-xs font-semibold text-[#2a503d]">
+                  <th className="py-3 px-4 whitespace-nowrap">#</th>
+                  <th className="py-3 px-4 whitespace-nowrap">HN</th>
+                  <th className="py-3 px-4 whitespace-nowrap">ชื่อ-นามสกุล</th>
+                  <th className="py-3 px-4 whitespace-nowrap">แผนก</th>
+                  <th className="py-3 px-4 whitespace-nowrap">ตำแหน่ง</th>
+                  <th className="py-3 px-4 whitespace-nowrap">โทร</th>
+                  <th className="py-3 px-4 whitespace-nowrap">เพศ/อายุ</th>
+                  <th className="py-3 px-4 text-right whitespace-nowrap">BMI</th>
+                  <th className="py-3 px-4 text-right whitespace-nowrap">BP</th>
+                  <th className="py-3 px-4 whitespace-nowrap">DM</th>
+                  <th className="py-3 px-4 whitespace-nowrap">HT</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#eaf3ed] text-sm">
+                {previewPatRows.map((row, idx) => (
+                  <tr key={`${row.hn}-${idx}`} className="hover:bg-[#f4faf6]">
+                    <td className="py-2.5 px-4 font-mono text-xs text-[#618472] tabular-nums">
+                      {idx + 1}
+                    </td>
+                    <td className="py-2.5 px-4 font-mono text-xs text-[#163024] tabular-nums whitespace-nowrap">
+                      {row.hn}
+                    </td>
+                    <td className="py-2.5 px-4 font-medium text-[#163024] whitespace-nowrap">
+                      {row.fname}
+                    </td>
+                    <td className="py-2.5 px-4 text-[#355948] whitespace-nowrap">
+                      {row.dept || '-'}
+                    </td>
+                    <td className="py-2.5 px-4 text-[#355948] whitespace-nowrap">
+                      {row.position || '-'}
+                    </td>
+                    <td className="py-2.5 px-4 font-mono text-xs text-[#355948] tabular-nums whitespace-nowrap">
+                      {row.mobile || '-'}
+                    </td>
+                    <td className="py-2.5 px-4 text-[#355948] tabular-nums whitespace-nowrap">
+                      {row.sex || row.age != null
+                        ? `${row.sex || '-'} · ${row.age ?? '-'}`
+                        : '-'}
+                    </td>
+                    <td className="py-2.5 px-4 text-right font-mono text-xs text-[#163024] tabular-nums whitespace-nowrap">
+                      {row.bmi ?? '-'}
+                    </td>
+                    <td className="py-2.5 px-4 text-right font-mono text-xs text-[#355948] tabular-nums whitespace-nowrap">
+                      {row.systolic || row.diastolic
+                        ? `${row.systolic ?? '-'}/${row.diastolic ?? '-'}`
+                        : '-'}
+                    </td>
+                    <td className="py-2.5 px-4 font-mono text-xs text-[#1b6b4a] whitespace-nowrap">
+                      {row.dm || '-'}
+                    </td>
+                    <td className="py-2.5 px-4 font-mono text-xs text-[#1b6b4a] whitespace-nowrap">
+                      {row.ht || '-'}
                     </td>
                   </tr>
                 ))}
