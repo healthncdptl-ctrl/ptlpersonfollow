@@ -1,0 +1,47 @@
+export interface TblPat {
+  hn: number;
+  fname: string;
+  dept: string | null;
+  position: string | null;
+  mobile: string | null;
+  sex: string | null;
+  age: number | null;
+  dis: string | null;
+  hight: number | null;
+  weight: number | null;
+  bmi: number | null;
+  diastolic: number | null;
+  systolic: number | null;
+  dm: string | null;
+  ht: string | null;
+}
+
+export interface TblMeet {
+  idappoint: string;
+  hn: number | string;
+  fname: string | null;
+  appointdate: string | null;
+  appoint_time: string | null;
+  appoint_dept: string | null;
+  deptDesc: string | null;
+  status: string | null;
+  result: string | null;
+}
+
+export interface TblCal {
+  exercise: string;
+  typecal: number;
+}
+
+export interface TblNoteEx {
+  idexp: string;
+  hn: number;
+  exercise: string;
+  typecal: number;
+  timeexp: number;
+  cal: number;
+  registdate: string;
+  fname: string | null;
+}
+
+export type ActiveSection = 'tblMeete' | 'tblpat' | 'tblnoteex' | 'tblCal' | 'import';

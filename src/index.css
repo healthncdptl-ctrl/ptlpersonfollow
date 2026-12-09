@@ -1,0 +1,52 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Sarabun", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html,
+  body {
+    font-family: "Sarabun", ui-sans-serif, system-ui, sans-serif;
+    background-color: #f5faf7;
+    color: #163024;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* SweetAlert2 Sarabun & Pastel Green Alignment */
+.swal2-popup {
+  font-family: "Sarabun", ui-sans-serif, system-ui, sans-serif !important;
+  border-radius: 16px !important;
+  border: 1px solid #d4e7db !important;
+  padding: 1.5rem !important;
+}
+
+.swal2-title {
+  color: #163024 !important;
+  font-weight: 600 !important;
+  font-size: 1.25rem !important;
+}
+
+.swal2-html-container {
+  color: #426353 !important;
+  font-size: 0.95rem !important;
+}
+
+.swal2-confirm {
+  border-radius: 10px !important;
+  font-weight: 500 !important;
+  padding: 0.55rem 1.35rem !important;
+}
+
+.swal2-cancel {
+  border-radius: 10px !important;
+  font-weight: 500 !important;
+  padding: 0.55rem 1.35rem !important;
+}

@@ -1,0 +1,6 @@
+{
+  "name": "ติดตามบุคลากร",
+  "description": "ระบบติดตามข้อมูลบุคลากร การนัดหมาย และกิจกรรมสุขภาพด้วยฐานข้อมูล Supabase",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
