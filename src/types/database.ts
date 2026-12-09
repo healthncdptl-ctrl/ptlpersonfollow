@@ -44,4 +44,11 @@ export interface TblNoteEx {
   fname: string | null;
 }
 
-export type ActiveSection = 'tblMeete' | 'tblpat' | 'tblnoteex' | 'tblCal' | 'import';
+export type ActiveSection =
+  | 'tblMeete'
+  | 'tblpat'
+  | 'tblnoteex'
+  | 'tblCal'
+  | 'reportDm'
+  | 'reportHt'
+  | 'import';

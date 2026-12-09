@@ -8,6 +8,8 @@ import {
   Menu,
   X,
   Upload,
+  HeartPulse,
+  Droplets,
 } from 'lucide-react';
 import { supabase } from './lib/supabase';
 import { MeetingsSection } from './components/MeetingsSection';
@@ -15,6 +17,7 @@ import { StaffSection } from './components/StaffSection';
 import { ExerciseLogSection } from './components/ExerciseLogSection';
 import { CaloriesSection } from './components/CaloriesSection';
 import { ImportSection } from './components/ImportSection';
+import { ChronicFollowUpReport } from './components/ChronicFollowUpReport';
 import { SqlSetupModal } from './components/SqlSetupModal';
 import type { ActiveSection } from './types/database';
 
@@ -23,11 +26,15 @@ interface TableCounts {
   tblpat: number | null;
   tblnoteex: number | null;
   tblCal: number | null;
+  reportDm?: number | null;
+  reportHt?: number | null;
   import?: number | null;
 }
 
+type SummaryTableId = 'tblMeete' | 'tblpat' | 'tblnoteex' | 'tblCal';
+
 const TABLE_SUMMARY_ITEMS: Array<{
-  id: Exclude<ActiveSection, 'import'>;
+  id: SummaryTableId;
   label: string;
   tableHint: string;
   icon: typeof CalendarClock;
@@ -65,6 +72,18 @@ const NAV_ITEMS: Array<{
   icon: typeof CalendarClock;
 }> = [
   ...TABLE_SUMMARY_ITEMS,
+  {
+    id: 'reportDm',
+    label: 'รายงานติดตามเบาหวาน',
+    tableHint: 'dm = "y"',
+    icon: Droplets,
+  },
+  {
+    id: 'reportHt',
+    label: 'รายงานติดตามความดัน',
+    tableHint: 'ht = "y"',
+    icon: HeartPulse,
+  },
   {
     id: 'import',
     label: 'นำเข้าข้อมูล',
@@ -314,6 +333,12 @@ export default function App() {
               onOpenSqlSetup={() => setSqlModalOpen(true)}
               onCountChange={handleCalCount}
             />
+          )}
+          {activeSection === 'reportDm' && (
+            <ChronicFollowUpReport conditionType="dm" />
+          )}
+          {activeSection === 'reportHt' && (
+            <ChronicFollowUpReport conditionType="ht" />
           )}
           {activeSection === 'import' && (
             <ImportSection
