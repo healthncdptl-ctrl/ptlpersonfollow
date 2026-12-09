@@ -10,6 +10,8 @@ import {
   Upload,
   HeartPulse,
   Droplets,
+  ClipboardCheck,
+  ListChecks,
 } from 'lucide-react';
 import { supabase } from './lib/supabase';
 import { MeetingsSection } from './components/MeetingsSection';
@@ -18,6 +20,8 @@ import { ExerciseLogSection } from './components/ExerciseLogSection';
 import { CaloriesSection } from './components/CaloriesSection';
 import { ImportSection } from './components/ImportSection';
 import { ChronicFollowUpReport } from './components/ChronicFollowUpReport';
+import { FollowUpFormSection } from './components/FollowUpFormSection';
+import { FollowResultSection } from './components/FollowResultSection';
 import { SqlSetupModal } from './components/SqlSetupModal';
 import type { ActiveSection } from './types/database';
 
@@ -26,6 +30,9 @@ interface TableCounts {
   tblpat: number | null;
   tblnoteex: number | null;
   tblCal: number | null;
+  followDm?: number | null;
+  followHt?: number | null;
+  followResult?: number | null;
   reportDm?: number | null;
   reportHt?: number | null;
   import?: number | null;
@@ -73,6 +80,24 @@ const NAV_ITEMS: Array<{
 }> = [
   ...TABLE_SUMMARY_ITEMS,
   {
+    id: 'followDm',
+    label: 'ติดตามเบาหวาน',
+    tableHint: 'tblfollow (dm="y")',
+    icon: ClipboardCheck,
+  },
+  {
+    id: 'followHt',
+    label: 'ติดตามความดัน',
+    tableHint: 'tblfollow (ht="y")',
+    icon: ClipboardCheck,
+  },
+  {
+    id: 'followResult',
+    label: 'สาเหตุติดตาม',
+    tableHint: 'tblfollowresult',
+    icon: ListChecks,
+  },
+  {
     id: 'reportDm',
     label: 'รายงานติดตามเบาหวาน',
     tableHint: 'dm = "y"',
@@ -87,7 +112,7 @@ const NAV_ITEMS: Array<{
   {
     id: 'import',
     label: 'นำเข้าข้อมูล',
-    tableHint: 'tblMeet',
+    tableHint: 'tblMeet / tblpat',
     icon: Upload,
   },
 ];
@@ -341,6 +366,23 @@ export default function App() {
             <CaloriesSection
               onOpenSqlSetup={() => setSqlModalOpen(true)}
               onCountChange={handleCalCount}
+            />
+          )}
+          {activeSection === 'followDm' && (
+            <FollowUpFormSection
+              conditionType="dm"
+              onOpenSqlSetup={() => setSqlModalOpen(true)}
+            />
+          )}
+          {activeSection === 'followHt' && (
+            <FollowUpFormSection
+              conditionType="ht"
+              onOpenSqlSetup={() => setSqlModalOpen(true)}
+            />
+          )}
+          {activeSection === 'followResult' && (
+            <FollowResultSection
+              onOpenSqlSetup={() => setSqlModalOpen(true)}
             />
           )}
           {activeSection === 'reportDm' && (

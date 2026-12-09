@@ -44,11 +44,27 @@ export interface TblNoteEx {
   fname: string | null;
 }
 
+export interface TblFollow {
+  idfollow: string;
+  hn: number | string;
+  fname: string | null;
+  followplace: string | null;
+  followresult: string | null;
+  followdate: string | null;
+}
+
+export interface TblFollowResult {
+  followresult: string;
+}
+
 export type ActiveSection =
   | 'tblMeete'
   | 'tblpat'
   | 'tblnoteex'
   | 'tblCal'
+  | 'followDm'
+  | 'followHt'
+  | 'followResult'
   | 'reportDm'
   | 'reportHt'
   | 'import';
