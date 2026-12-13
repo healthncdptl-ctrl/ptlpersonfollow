@@ -101,6 +101,7 @@ export function FollowUpFormSection({
   const [fname, setFname] = useState<string>('');
   const [followplace, setFollowplace] = useState<string>(FOLLOW_PLACE_OPTIONS[0]);
   const [followresult, setFollowresult] = useState<string>('');
+  const [ect, setEct] = useState<string>('');
   const [followdate, setFollowdate] = useState<string>(() => getTodayDateString());
 
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -124,6 +125,7 @@ export function FollowUpFormSection({
     setFname('');
     setFollowplace(FOLLOW_PLACE_OPTIONS[0]);
     setFollowresult((prev) => prev || followResults[0]?.followresult || '');
+    setEct('');
     setFollowdate(getTodayDateString());
   }, [followResults]);
 
@@ -167,7 +169,7 @@ export function FollowUpFormSection({
           .order('followresult', { ascending: true }),
         supabase
           .from('tblfollow')
-          .select('idfollow,hn,fname,followplace,followresult,followdate')
+          .select('idfollow,hn,fname,followplace,followresult,ect,followdate')
           .order('followdate', { ascending: false })
           .order('idfollow', { ascending: false })
           .limit(500),
@@ -212,6 +214,7 @@ export function FollowUpFormSection({
     setHn('');
     setFname('');
     setFollowplace(FOLLOW_PLACE_OPTIONS[0]);
+    setEct('');
     setFollowdate(getTodayDateString());
     fetchAllData();
   }, [fetchAllData]);
@@ -256,6 +259,7 @@ export function FollowUpFormSection({
         (r.fname || '').toLowerCase().includes(q) ||
         (r.followplace || '').toLowerCase().includes(q) ||
         (r.followresult || '').toLowerCase().includes(q) ||
+        (r.ect || '').toLowerCase().includes(q) ||
         (r.followdate || '').toLowerCase().includes(q)
       );
     });
@@ -283,6 +287,7 @@ export function FollowUpFormSection({
       fname: fname.trim() || null,
       followplace: followplace.trim() || null,
       followresult: followresult.trim() || null,
+      ect: ect.trim() || null,
       followdate: followdate.trim() || null,
     };
 
@@ -323,6 +328,7 @@ export function FollowUpFormSection({
     setFname(row.fname ?? '');
     setFollowplace(row.followplace || FOLLOW_PLACE_OPTIONS[0]);
     setFollowresult(row.followresult ?? '');
+    setEct(row.ect ?? '');
     setFollowdate(row.followdate || getTodayDateString());
     formCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
@@ -507,7 +513,7 @@ export function FollowUpFormSection({
             </div>
 
             {/* followplace */}
-            <div className="md:col-span-4">
+            <div className="md:col-span-3">
               <label className={`block text-xs font-semibold mb-1 ${theme.label}`}>
                 สถานที่รับยา <span className="text-[#b91c1c]">*</span>
               </label>
@@ -526,7 +532,7 @@ export function FollowUpFormSection({
             </div>
 
             {/* followresult */}
-            <div className="md:col-span-4">
+            <div className="md:col-span-3">
               <label className={`block text-xs font-semibold mb-1 ${theme.label}`}>
                 ผลติดตาม <span className="text-[#b91c1c]">*</span>
               </label>
@@ -560,8 +566,22 @@ export function FollowUpFormSection({
               )}
             </div>
 
+            {/* ect (รายละเอียดเพิ่มเติม - optional) */}
+            <div className="md:col-span-3">
+              <label className={`block text-xs font-semibold mb-1 ${theme.label}`}>
+                รายละเอียดเพิ่มเติม
+              </label>
+              <input
+                type="text"
+                value={ect}
+                onChange={(e) => setEct(e.target.value)}
+                placeholder="รายละเอียดเพิ่มเติม (ถ้ามี)"
+                className={`w-full px-3.5 py-2.5 text-sm rounded-xl border focus:outline-none focus:ring-2 ${theme.input}`}
+              />
+            </div>
+
             {/* followdate */}
-            <div className="md:col-span-4">
+            <div className="md:col-span-3">
               <label className={`block text-xs font-semibold mb-1 ${theme.label}`}>
                 วันที่ติดตาม (followdate) <span className="text-[#b91c1c]">*</span>
               </label>
@@ -643,6 +663,7 @@ export function FollowUpFormSection({
                 <th className="py-3 px-4 whitespace-nowrap">ชื่อ-นามสกุล</th>
                 <th className="py-3 px-4 whitespace-nowrap">สถานที่รับยา</th>
                 <th className="py-3 px-4 whitespace-nowrap">ผลติดตาม</th>
+                <th className="py-3 px-4 whitespace-nowrap">รายละเอียดเพิ่มเติม</th>
                 <th className="py-3 px-4 whitespace-nowrap">วันที่ติดตาม</th>
                 <th className="py-3 px-4 text-right whitespace-nowrap">จัดการ</th>
               </tr>
@@ -655,7 +676,7 @@ export function FollowUpFormSection({
               {loading && filteredTableRows.length === 0 ? (
                 Array.from({ length: 4 }).map((_, idx) => (
                   <tr key={idx} className="animate-pulse">
-                    {Array.from({ length: 7 }).map((__, col) => (
+                    {Array.from({ length: 8 }).map((__, col) => (
                       <td key={col} className="py-3.5 px-4">
                         <div className="h-4 bg-[#f1f5f9] rounded w-full max-w-[110px]" />
                       </td>
@@ -664,7 +685,7 @@ export function FollowUpFormSection({
                 ))
               ) : filteredTableRows.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-12 px-4 text-center text-[#5b7f6d]">
+                  <td colSpan={8} className="py-12 px-4 text-center text-[#5b7f6d]">
                     {permissionError
                       ? 'รอการเปิดสิทธิ์เข้าถึงตาราง tblfollow ใน Supabase'
                       : `ไม่พบข้อมูลการ${title}ในตาราง tblfollow`}
@@ -687,6 +708,9 @@ export function FollowUpFormSection({
                     </td>
                     <td className="py-3 px-4 text-[#163024] whitespace-nowrap">
                       {row.followresult || '-'}
+                    </td>
+                    <td className="py-3 px-4 text-[#334155] max-w-[200px] truncate" title={row.ect || ''}>
+                      {row.ect || '-'}
                     </td>
                     <td className="py-3 px-4 font-mono text-xs text-[#334155] tabular-nums whitespace-nowrap">
                       {row.followdate || '-'}

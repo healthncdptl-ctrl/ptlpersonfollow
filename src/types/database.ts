@@ -50,6 +50,7 @@ export interface TblFollow {
   fname: string | null;
   followplace: string | null;
   followresult: string | null;
+  ect: string | null;
   followdate: string | null;
 }
 
