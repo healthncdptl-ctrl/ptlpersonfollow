@@ -53,6 +53,9 @@ export const SUPABASE_RLS_SQL = `-- ============================================
 -- นำไปวางและกด Run ใน Supabase Dashboard -> SQL Editor
 -- ============================================================================
 
+-- 0. เพิ่มคอลัมน์ status ในตาราง tblpat (หากยังไม่มี)
+ALTER TABLE public."tblpat" ADD COLUMN IF NOT EXISTS status text;
+
 -- 1. เปิดสิทธิ์เข้าถึง Schema public สำหรับ role anon และ authenticated
 GRANT USAGE ON SCHEMA public TO anon, authenticated;
 

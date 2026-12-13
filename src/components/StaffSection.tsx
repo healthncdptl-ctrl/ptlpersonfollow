@@ -37,7 +37,10 @@ interface PatFormState {
   diastolic: string;
   dm: string;
   ht: string;
+  status: string;
 }
+
+const STATUS_OPTIONS = ['จำหน่าย', 'ไม่จำหน่าย'] as const;
 
 const EMPTY_FORM: PatFormState = {
   hn: '',
@@ -55,6 +58,7 @@ const EMPTY_FORM: PatFormState = {
   diastolic: '',
   dm: '',
   ht: '',
+  status: 'ไม่จำหน่าย',
 };
 
 function toNumOrNull(val: string): number | null {
@@ -98,10 +102,7 @@ export function StaffSection({ onOpenSqlSetup, onCountChange }: StaffSectionProp
     try {
       let query = supabase
         .from('tblpat')
-        .select(
-          'hn,fname,dept,position,mobile,sex,age,dis,hight,weight,bmi,diastolic,systolic,dm,ht',
-          { count: 'exact' }
-        )
+        .select('*', { count: 'exact' })
         .order('hn', { ascending: true })
         .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
 
@@ -186,6 +187,7 @@ export function StaffSection({ onOpenSqlSetup, onCountChange }: StaffSectionProp
       diastolic: item.diastolic != null ? String(item.diastolic) : '',
       dm: item.dm != null ? String(item.dm) : '',
       ht: item.ht != null ? String(item.ht) : '',
+      status: item.status != null ? String(item.status) : '',
     });
     setModalOpen(true);
   };
@@ -211,15 +213,32 @@ export function StaffSection({ onOpenSqlSetup, onCountChange }: StaffSectionProp
       diastolic: toNumOrNull(form.diastolic),
       dm: form.dm.trim() || null,
       ht: form.ht.trim() || null,
+      status: form.status.trim() || null,
     };
 
     const res = await executeWithSavingAlert(
       async () => {
-        if (isNewRecord) {
-          return await supabase.from('tblpat').insert([record]).select();
+        const result = isNewRecord
+          ? await supabase.from('tblpat').insert([record]).select()
+          : await (() => {
+              const { hn: _hn, ...updates } = record;
+              return supabase.from('tblpat').update(updates).eq('hn', hnNum).select();
+            })();
+
+        if (
+          result.error &&
+          (result.error.code === '42703' || result.error.code === 'PGRST204') &&
+          String(result.error.message || '').toLowerCase().includes('status')
+        ) {
+          return {
+            error: {
+              ...result.error,
+              message:
+                'ไม่พบคอลัมน์ status ในตาราง tblpat กรุณาเพิ่มคอลัมน์ด้วยคำสั่ง ALTER TABLE public."tblpat" ADD COLUMN IF NOT EXISTS status text;',
+            },
+          };
         }
-        const { hn: _hn, ...updates } = record;
-        return await supabase.from('tblpat').update(updates).eq('hn', hnNum).select();
+        return result;
       },
       {
         loadingTitle: 'กำลังบันทึกข้อมูลบุคลากร (tblpat)...',
@@ -340,6 +359,7 @@ export function StaffSection({ onOpenSqlSetup, onCountChange }: StaffSectionProp
                 <th className="py-3 px-4 text-right whitespace-nowrap">BMI</th>
                 <th className="py-3 px-4 text-right whitespace-nowrap">ความดัน (BP)</th>
                 <th className="py-3 px-4 whitespace-nowrap">DM / HT / โรค</th>
+                <th className="py-3 px-4 whitespace-nowrap">การจำหน่าย</th>
                 <th className="py-3 px-4 text-right whitespace-nowrap">จัดการ</th>
               </tr>
             </thead>
@@ -347,7 +367,7 @@ export function StaffSection({ onOpenSqlSetup, onCountChange }: StaffSectionProp
               {loading && rows.length === 0 ? (
                 Array.from({ length: 6 }).map((_, idx) => (
                   <tr key={idx} className="animate-pulse">
-                    {Array.from({ length: 10 }).map((__, col) => (
+                    {Array.from({ length: 11 }).map((__, col) => (
                       <td key={col} className="py-3.5 px-4">
                         <div className="h-4 bg-[#eaf4ee] rounded w-full max-w-[100px]" />
                       </td>
@@ -356,7 +376,7 @@ export function StaffSection({ onOpenSqlSetup, onCountChange }: StaffSectionProp
                 ))
               ) : rows.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="py-12 px-4 text-center text-[#5b7f6d]">
+                  <td colSpan={11} className="py-12 px-4 text-center text-[#5b7f6d]">
                     ไม่พบข้อมูลบุคลากรที่ตรงกับเงื่อนไขการค้นหา
                   </td>
                 </tr>
@@ -403,6 +423,15 @@ export function StaffSection({ onOpenSqlSetup, onCountChange }: StaffSectionProp
                       ]
                         .filter(Boolean)
                         .join(' · ') || '-'}
+                    </td>
+                    <td className="py-3 px-4 text-xs font-medium whitespace-nowrap">
+                      {item.status === 'จำหน่าย' ? (
+                        <span className="text-[#b45309]">จำหน่าย</span>
+                      ) : item.status === 'ไม่จำหน่าย' ? (
+                        <span className="text-[#15803d]">ไม่จำหน่าย</span>
+                      ) : (
+                        <span className="text-[#6e8a7b]">{item.status || '-'}</span>
+                      )}
                     </td>
                     <td className="py-3 px-4 text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-1">
@@ -634,6 +663,41 @@ export function StaffSection({ onOpenSqlSetup, onCountChange }: StaffSectionProp
                 onChange={(e) => setForm({ ...form, dis: e.target.value })}
                 className="w-full px-3.5 py-2 text-sm rounded-xl border border-[#cde3d5] bg-white text-[#163024] focus:outline-none focus:ring-2 focus:ring-[#1b6b4a]/25"
               />
+            </div>
+
+            <div className="sm:col-span-2">
+              <span className="block text-xs font-medium text-[#355948] mb-1.5">
+                การจำหน่าย (status)
+              </span>
+              <div
+                role="radiogroup"
+                aria-label="การจำหน่าย"
+                className="grid grid-cols-2 gap-3"
+              >
+                {STATUS_OPTIONS.map((option) => {
+                  const isChecked = form.status === option;
+                  return (
+                    <label
+                      key={option}
+                      className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border text-sm font-medium cursor-pointer transition-colors ${
+                        isChecked
+                          ? 'border-[#1b6b4a] bg-[#eef7f1] text-[#145339]'
+                          : 'border-[#cde3d5] bg-white text-[#355948] hover:bg-[#f7fbf9]'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="pat-status"
+                        value={option}
+                        checked={isChecked}
+                        onChange={(e) => setForm({ ...form, status: e.target.value })}
+                        className="w-4 h-4 accent-[#1b6b4a]"
+                      />
+                      <span>{option}</span>
+                    </label>
+                  );
+                })}
+              </div>
             </div>
           </div>
 

@@ -59,6 +59,7 @@ const PAT_HEADER_ALIASES: Record<keyof TblPat, string[]> = {
   systolic: ['systolic', 'sys', 'sbp', 'ความดันบน'],
   dm: ['dm', 'diabetes', 'เบาหวาน'],
   ht: ['ht', 'hypertension', 'ความดัน'],
+  status: ['status', 'การจำหน่าย', 'จำหน่าย', 'สถานะ'],
 };
 
 function normalizeKey(raw: string): string {
@@ -200,6 +201,7 @@ function mapRawRowToTblPat(rawRow: Record<string, unknown>): TblPat | null {
     systolic: toNumOrNull(mapped.systolic),
     dm: toStrOrNull(mapped.dm),
     ht: toStrOrNull(mapped.ht),
+    ...(mapped.status !== undefined ? { status: toStrOrNull(mapped.status) } : {}),
   };
 }
 

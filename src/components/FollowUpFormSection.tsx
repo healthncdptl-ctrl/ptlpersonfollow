@@ -90,6 +90,7 @@ export function FollowUpFormSection({
   const [eligiblePatients, setEligiblePatients] = useState<
     Array<Pick<TblPat, 'hn' | 'fname' | 'dept'>>
   >([]);
+  const [dischargedHns, setDischargedHns] = useState<Set<string>>(new Set());
   const [followResults, setFollowResults] = useState<TblFollowResult[]>([]);
   const [followRows, setFollowRows] = useState<TblFollow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -136,14 +137,32 @@ export function FollowUpFormSection({
     setGeneralError(null);
 
     try {
-      // 1. Load eligible tblpat patients (dm='y' or ht='y')
+      // 1. Load discharged HNs (tblpat.status = "จำหน่าย") so they are excluded everywhere
+      const dischargedSet = new Set<string>();
+      let disOffset = 0;
+      while (true) {
+        const { data: disData, error: disErr } = await supabase
+          .from('tblpat')
+          .select('hn')
+          .eq('status', 'จำหน่าย')
+          .range(disOffset, disOffset + 999);
+        if (disErr) break; // Column may not exist yet or permission handled below
+        const disChunk = (disData || []) as Array<{ hn: number | string }>;
+        for (const d of disChunk) {
+          dischargedSet.add(String(d.hn).trim());
+        }
+        if (disChunk.length < 1000) break;
+        disOffset += 1000;
+      }
+
+      // 2. Load eligible tblpat patients (dm='y' or ht='y') excluding status="จำหน่าย"
       const patList: Array<Pick<TblPat, 'hn' | 'fname' | 'dept'>> = [];
       let offset = 0;
       const limit = 1000;
       while (true) {
         const { data: patData, error: patError } = await supabase
           .from('tblpat')
-          .select('hn,fname,dept')
+          .select('*')
           .ilike(conditionType, 'y')
           .order('fname', { ascending: true })
           .range(offset, offset + limit - 1);
@@ -155,11 +174,20 @@ export function FollowUpFormSection({
           setLoading(false);
           return;
         }
-        const chunk = (patData || []) as Array<Pick<TblPat, 'hn' | 'fname' | 'dept'>>;
-        patList.push(...chunk);
+        const chunk = (patData || []) as Array<
+          Pick<TblPat, 'hn' | 'fname' | 'dept'> & { status?: string | null }
+        >;
+        for (const p of chunk) {
+          if ((p.status || '').trim() === 'จำหน่าย') {
+            dischargedSet.add(String(p.hn).trim());
+            continue;
+          }
+          patList.push({ hn: p.hn, fname: p.fname, dept: p.dept });
+        }
         if (chunk.length < limit) break;
         offset += limit;
       }
+      setDischargedHns(dischargedSet);
       setEligiblePatients(patList);
 
       // 2. Load tblfollowresult options and tblfollow records
@@ -269,6 +297,9 @@ export function FollowUpFormSection({
   const filteredTableRows = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     return followRows.filter((r) => {
+      if (dischargedHns.has(String(r.hn).trim())) {
+        return false;
+      }
       if (scopeFilter === 'conditionOnly') {
         if (r.ncd) {
           if (r.ncd.toLowerCase() !== conditionType) return false;
@@ -288,7 +319,7 @@ export function FollowUpFormSection({
         (r.followdate || '').toLowerCase().includes(q)
       );
     });
-  }, [followRows, scopeFilter, conditionType, eligiblePatients.length, eligibleHnSet, searchTerm]);
+  }, [followRows, dischargedHns, scopeFilter, conditionType, eligiblePatients.length, eligibleHnSet, searchTerm]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

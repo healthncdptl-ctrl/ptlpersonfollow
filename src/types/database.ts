@@ -14,6 +14,7 @@ export interface TblPat {
   systolic: number | null;
   dm: string | null;
   ht: string | null;
+  status?: string | null;
 }
 
 export interface TblMeet {
