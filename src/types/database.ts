@@ -69,4 +69,5 @@ export type ActiveSection =
   | 'followResult'
   | 'reportDm'
   | 'reportHt'
+  | 'reportFollowSummary'
   | 'import';
