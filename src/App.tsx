@@ -60,40 +60,6 @@ interface TableCounts {
   import?: number | null;
 }
 
-type SummaryTableId = 'tblMeete' | 'tblpat' | 'tblnoteex' | 'tblCal';
-
-const TABLE_SUMMARY_ITEMS: Array<{
-  id: SummaryTableId;
-  label: string;
-  tableHint: string;
-  icon: typeof CalendarClock;
-}> = [
-  {
-    id: 'tblMeete',
-    label: 'ติดตามการนัด (tblMeete)',
-    tableHint: 'tblMeet',
-    icon: CalendarClock,
-  },
-  {
-    id: 'tblpat',
-    label: 'ทะเบียนบุคลากร',
-    tableHint: 'tblpat',
-    icon: Users,
-  },
-  {
-    id: 'tblnoteex',
-    label: 'บันทึกออกกำลังกาย',
-    tableHint: 'tblnoteex',
-    icon: Activity,
-  },
-  {
-    id: 'tblCal',
-    label: 'เกณฑ์พลังงาน',
-    tableHint: 'tblCal',
-    icon: Flame,
-  },
-];
-
 const NAV_GROUPS: Array<{
   title: string;
   items: Array<{
@@ -468,37 +434,6 @@ export default function App() {
 
         {/* Workspace Content */}
         <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 max-w-[1440px] w-full mx-auto space-y-6">
-          {/* Quick Summary Strip */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-            {TABLE_SUMMARY_ITEMS.map((item) => {
-              const Icon = item.icon;
-              const isSelected = activeSection === item.id;
-              const countVal = counts[item.id];
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setActiveSection(item.id)}
-                  className={`text-left p-4 rounded-2xl border transition-colors ${
-                    isSelected
-                      ? 'bg-[#e6f4ec] border-[#8cc5a5]'
-                      : 'bg-white border-[#d4e7db] hover:bg-[#f4faf6]'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2 text-xs text-[#4e705f]">
-                    <span className="font-medium truncate">{item.label}</span>
-                    <Icon className="w-4 h-4 text-[#1b6b4a] shrink-0" />
-                  </div>
-                  <div className="mt-2 text-2xl font-bold text-[#163024] font-mono tabular-nums">
-                    {countVal == null ? '—' : countVal.toLocaleString()}
-                  </div>
-                  <div className="mt-0.5 text-xs text-[#618472] font-mono">
-                    {item.tableHint}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
 
           {activeSection === 'tblMeete' && (
             <MeetingsSection
