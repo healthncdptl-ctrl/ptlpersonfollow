@@ -796,18 +796,18 @@ export function FollowUpSummaryReport() {
           </div>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
+        <div className="overflow-x-auto lg:overflow-x-visible">
+          <table className="w-full text-left border-collapse lg:table-fixed">
             <thead>
               <tr className="bg-[#eef7f1] border-b border-[#d4e7db] text-xs font-semibold text-[#2a503d]">
-                <th className="py-3 px-4 w-10" />
-                <th className="py-3 px-4 whitespace-nowrap">HN</th>
-                <th className="py-3 px-4 whitespace-nowrap">ชื่อ-นามสกุล (fname)</th>
-                <th className="py-3 px-4 whitespace-nowrap">แผนก (dept)</th>
-                <th className="py-3 px-4 whitespace-nowrap">กลุ่มโรค (tblpat)</th>
-                <th className="py-3 px-4 whitespace-nowrap">สถานะติดตาม</th>
-                <th className="py-3 px-4 text-right whitespace-nowrap">จำนวนครั้งติดตาม</th>
-                <th className="py-3 px-4 text-right whitespace-nowrap">ประวัติการติดตาม</th>
+                <th className="py-2.5 px-2 w-8" />
+                <th className="py-2.5 px-2.5 w-[78px] whitespace-nowrap">HN</th>
+                <th className="py-2.5 px-2.5 lg:w-[22%] whitespace-nowrap">ชื่อ-นามสกุล</th>
+                <th className="py-2.5 px-2.5 lg:w-[17%] whitespace-nowrap">แผนก</th>
+                <th className="py-2.5 px-2 w-[72px] whitespace-nowrap">กลุ่มโรค</th>
+                <th className="py-2.5 px-2.5 w-[112px] whitespace-nowrap">สถานะติดตาม</th>
+                <th className="py-2.5 px-2.5 w-[96px] text-right whitespace-nowrap">จำนวนครั้ง</th>
+                <th className="py-2.5 px-2.5 w-[124px] text-right whitespace-nowrap">ประวัติ</th>
               </tr>
             </thead>
             <tbody
@@ -819,8 +819,8 @@ export function FollowUpSummaryReport() {
                 Array.from({ length: 5 }).map((_, idx) => (
                   <tr key={idx} className="animate-pulse">
                     {Array.from({ length: 8 }).map((__, col) => (
-                      <td key={col} className="py-3.5 px-4">
-                        <div className="h-4 bg-[#eaf4ee] rounded w-full max-w-[100px]" />
+                      <td key={col} className="py-3 px-2.5">
+                        <div className="h-4 bg-[#eaf4ee] rounded w-full max-w-[90px]" />
                       </td>
                     ))}
                   </tr>
@@ -848,7 +848,7 @@ export function FollowUpSummaryReport() {
                             : 'hover:bg-[#fafdfb]'
                         } ${isExpanded ? 'bg-[#f1f9f4]' : ''}`}
                       >
-                        <td className="py-3 px-4 text-[#4e705f]">
+                        <td className="py-2.5 px-2 text-[#4e705f]">
                           {hasRecords ? (
                             isExpanded ? (
                               <ChevronDown className="w-4 h-4 text-[#1b6b4a]" />
@@ -857,17 +857,23 @@ export function FollowUpSummaryReport() {
                             )
                           ) : null}
                         </td>
-                        <td className="py-3 px-4 font-mono text-xs text-[#163024] tabular-nums whitespace-nowrap">
+                        <td className="py-2.5 px-2.5 font-mono text-xs text-[#163024] tabular-nums whitespace-nowrap">
                           {person.hn}
                         </td>
-                        <td className="py-3 px-4 font-medium text-[#163024] whitespace-nowrap">
+                        <td
+                          className="py-2.5 px-2.5 font-medium text-[#163024] max-w-[180px] lg:max-w-none truncate"
+                          title={person.fname}
+                        >
                           {person.fname}
                         </td>
-                        <td className="py-3 px-4 text-[#355948] whitespace-nowrap">
+                        <td
+                          className="py-2.5 px-2.5 text-xs text-[#355948] max-w-[140px] lg:max-w-none truncate"
+                          title={person.dept || '-'}
+                        >
                           {person.dept || '-'}
                         </td>
-                        <td className="py-3 px-4 font-mono text-xs whitespace-nowrap">
-                          <span className="inline-flex items-center gap-2">
+                        <td className="py-2.5 px-2 font-mono text-xs whitespace-nowrap">
+                          <span className="inline-flex items-center gap-1.5">
                             {isDmPat && (
                               <span className="font-semibold text-[#be185d]">dm</span>
                             )}
@@ -879,27 +885,27 @@ export function FollowUpSummaryReport() {
                             )}
                           </span>
                         </td>
-                        <td className="py-3 px-4 text-xs whitespace-nowrap">
+                        <td className="py-2.5 px-2.5 text-xs whitespace-nowrap">
                           {hasRecords ? (
-                            <span className="inline-flex items-center gap-1.5 font-medium text-[#15803d]">
-                              <CheckCircle2 className="w-4 h-4 shrink-0" />
+                            <span className="inline-flex items-center gap-1 font-medium text-[#15803d]">
+                              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                               <span>ติดตามแล้ว</span>
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1.5 font-medium text-[#b45309]">
-                              <Clock className="w-4 h-4 shrink-0" />
+                            <span className="inline-flex items-center gap-1 font-medium text-[#b45309]">
+                              <Clock className="w-3.5 h-3.5 shrink-0" />
                               <span>ยังไม่ติดตาม</span>
                             </span>
                           )}
                         </td>
                         <td
-                          className={`py-3 px-4 text-right font-mono font-semibold tabular-nums whitespace-nowrap ${
+                          className={`py-2.5 px-2.5 text-right font-mono text-xs font-semibold tabular-nums whitespace-nowrap ${
                             hasRecords ? 'text-[#1b6b4a]' : 'text-[#8ba698]'
                           }`}
                         >
                           {person.records.length.toLocaleString()} ครั้ง
                         </td>
-                        <td className="py-3 px-4 text-right whitespace-nowrap">
+                        <td className="py-2.5 px-2.5 text-right whitespace-nowrap">
                           {hasRecords ? (
                             <button
                               type="button"
@@ -907,18 +913,18 @@ export function FollowUpSummaryReport() {
                                 e.stopPropagation();
                                 toggleExpand(person.hn);
                               }}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-[#c5dfd0] bg-white text-[#145339] hover:bg-[#e3f2e8] transition-colors"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-lg border border-[#c5dfd0] bg-white text-[#145339] hover:bg-[#e3f2e8] transition-colors"
                             >
                               <History className="w-3.5 h-3.5" />
                               <span>
                                 {isExpanded
-                                  ? 'ซ่อนประวัติ'
+                                  ? 'ซ่อน'
                                   : `ดูประวัติ (${person.records.length})`}
                               </span>
                             </button>
                           ) : (
                             <span className="text-xs text-[#7a9989]">
-                              ไม่มีประวัติติดตาม
+                              ไม่มีประวัติ
                             </span>
                           )}
                         </td>
@@ -926,40 +932,40 @@ export function FollowUpSummaryReport() {
 
                       {isExpanded && hasRecords && (
                         <tr className="bg-[#f7fbf9]">
-                          <td colSpan={8} className="px-4 sm:px-8 py-4 border-t border-[#e1efe6]">
+                          <td colSpan={8} className="px-3 sm:px-5 py-3.5 border-t border-[#e1efe6]">
                             <div className="bg-white border border-[#d4e7db] rounded-xl overflow-hidden">
-                              <div className="px-4 py-2.5 bg-[#eef7f1] border-b border-[#d4e7db] flex items-center justify-between text-xs font-semibold text-[#2a503d]">
-                                <span>
+                              <div className="px-4 py-2.5 bg-[#eef7f1] border-b border-[#d4e7db] flex items-center justify-between gap-2 text-xs font-semibold text-[#2a503d]">
+                                <span className="truncate">
                                   ประวัติการติดตามของ {person.fname} (HN: {person.hn}
                                   {person.dept ? ` · ${person.dept}` : ''})
                                 </span>
-                                <span className="font-mono tabular-nums">
+                                <span className="font-mono tabular-nums shrink-0">
                                   {person.records.length.toLocaleString()} ครั้ง
                                 </span>
                               </div>
-                              <div className="overflow-x-auto">
-                                <table className="w-full text-left border-collapse text-xs">
+                              <div className="overflow-x-auto lg:overflow-x-visible">
+                                <table className="w-full text-left border-collapse text-xs lg:table-fixed">
                                   <thead>
                                     <tr className="border-b border-[#e5f1ea] text-[#4e705f] bg-[#fafdfb]">
-                                      <th className="py-2.5 px-3 whitespace-nowrap">idfollow</th>
-                                      <th className="py-2.5 px-3 whitespace-nowrap">วันที่ติดตาม</th>
-                                      <th className="py-2.5 px-3 whitespace-nowrap">ncd</th>
-                                      <th className="py-2.5 px-3 whitespace-nowrap">สถานที่รับยา</th>
-                                      <th className="py-2.5 px-3 whitespace-nowrap">ผลติดตาม</th>
-                                      <th className="py-2.5 px-3 whitespace-nowrap">รายละเอียดเพิ่มเติม</th>
+                                      <th className="py-2 px-2.5 w-[120px] whitespace-nowrap">idfollow</th>
+                                      <th className="py-2 px-2.5 w-[96px] whitespace-nowrap">วันที่ติดตาม</th>
+                                      <th className="py-2 px-2 w-[56px] whitespace-nowrap">ncd</th>
+                                      <th className="py-2 px-2.5 lg:w-[22%] whitespace-nowrap">สถานที่รับยา</th>
+                                      <th className="py-2 px-2.5 lg:w-[24%] whitespace-nowrap">ผลติดตาม</th>
+                                      <th className="py-2 px-2.5 whitespace-nowrap">รายละเอียดเพิ่มเติม</th>
                                     </tr>
                                   </thead>
                                   <tbody className="divide-y divide-[#eef5f0]">
                                     {person.records.map((rec) => (
                                       <tr key={rec.idfollow} className="hover:bg-[#f4faf6]">
-                                        <td className="py-2.5 px-3 font-mono text-[#4e705f] tabular-nums whitespace-nowrap">
+                                        <td className="py-2 px-2.5 font-mono text-[#4e705f] tabular-nums whitespace-nowrap">
                                           {rec.idfollow}
                                         </td>
-                                        <td className="py-2.5 px-3 font-mono text-[#163024] tabular-nums whitespace-nowrap">
+                                        <td className="py-2 px-2.5 font-mono text-[#163024] tabular-nums whitespace-nowrap">
                                           {rec.followdate || '-'}
                                         </td>
                                         <td
-                                          className={`py-2.5 px-3 font-mono font-semibold whitespace-nowrap ${
+                                          className={`py-2 px-2 font-mono font-semibold whitespace-nowrap ${
                                             (rec.ncd || '').toLowerCase() === 'dm'
                                               ? 'text-[#be185d]'
                                               : (rec.ncd || '').toLowerCase() === 'ht'
@@ -969,14 +975,20 @@ export function FollowUpSummaryReport() {
                                         >
                                           {rec.ncd || '-'}
                                         </td>
-                                        <td className="py-2.5 px-3 text-[#2a503d] whitespace-nowrap">
+                                        <td
+                                          className="py-2 px-2.5 text-[#2a503d] truncate"
+                                          title={rec.followplace || ''}
+                                        >
                                           {rec.followplace || '-'}
                                         </td>
-                                        <td className="py-2.5 px-3 text-[#163024] whitespace-nowrap">
+                                        <td
+                                          className="py-2 px-2.5 text-[#163024] truncate"
+                                          title={rec.followresult || ''}
+                                        >
                                           {rec.followresult || '-'}
                                         </td>
                                         <td
-                                          className="py-2.5 px-3 text-[#355948] max-w-[260px] truncate"
+                                          className="py-2 px-2.5 text-[#355948] truncate"
                                           title={rec.ect || ''}
                                         >
                                           {rec.ect || '-'}

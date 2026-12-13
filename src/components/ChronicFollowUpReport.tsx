@@ -400,16 +400,16 @@ export function ChronicFollowUpReport({ conditionType }: ChronicFollowUpReportPr
 
       {/* Report Table */}
       <div className="bg-white border border-[#d4e7db] rounded-2xl overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
+        <div className="overflow-x-auto lg:overflow-x-visible">
+          <table className="w-full text-left border-collapse lg:table-fixed">
             <thead>
               <tr className="bg-[#eef7f1] border-b border-[#d4e7db] text-xs font-semibold text-[#2a503d]">
-                <th className="py-3 px-4 w-10" />
-                <th className="py-3 px-4 whitespace-nowrap">HN</th>
-                <th className="py-3 px-4 whitespace-nowrap">ชื่อ-นามสกุล (fname)</th>
-                <th className="py-3 px-4 whitespace-nowrap">แผนก (dept)</th>
-                <th className="py-3 px-4 text-right whitespace-nowrap">จำนวนครั้งนัด</th>
-                <th className="py-3 px-4 text-right whitespace-nowrap">รายการแก้ไขการนัด</th>
+                <th className="py-2.5 px-2 w-8" />
+                <th className="py-2.5 px-3 w-[84px] whitespace-nowrap">HN</th>
+                <th className="py-2.5 px-3 lg:w-[28%] whitespace-nowrap">ชื่อ-นามสกุล</th>
+                <th className="py-2.5 px-3 lg:w-[24%] whitespace-nowrap">แผนก</th>
+                <th className="py-2.5 px-3 w-[110px] text-right whitespace-nowrap">จำนวนครั้งนัด</th>
+                <th className="py-2.5 px-3 w-[180px] text-right whitespace-nowrap">รายการแก้ไขการนัด</th>
               </tr>
             </thead>
             <tbody
@@ -421,8 +421,8 @@ export function ChronicFollowUpReport({ conditionType }: ChronicFollowUpReportPr
                 Array.from({ length: 5 }).map((_, idx) => (
                   <tr key={idx} className="animate-pulse">
                     {Array.from({ length: 6 }).map((__, col) => (
-                      <td key={col} className="py-3.5 px-4">
-                        <div className="h-4 bg-[#eaf4ee] rounded w-full max-w-[120px]" />
+                      <td key={col} className="py-3 px-3">
+                        <div className="h-4 bg-[#eaf4ee] rounded w-full max-w-[100px]" />
                       </td>
                     ))}
                   </tr>
@@ -457,7 +457,7 @@ export function ChronicFollowUpReport({ conditionType }: ChronicFollowUpReportPr
                             : 'hover:bg-[#fafdfb]'
                         } ${isExpanded ? 'bg-[#f1f9f4]' : ''}`}
                       >
-                        <td className="py-3 px-4 text-[#4e705f]">
+                        <td className="py-2.5 px-2 text-[#4e705f]">
                           {row.appointments.length > 0 ? (
                             isExpanded ? (
                               <ChevronDown className="w-4 h-4 text-[#1b6b4a]" />
@@ -466,19 +466,25 @@ export function ChronicFollowUpReport({ conditionType }: ChronicFollowUpReportPr
                             )
                           ) : null}
                         </td>
-                        <td className="py-3 px-4 font-mono text-xs text-[#163024] tabular-nums whitespace-nowrap">
+                        <td className="py-2.5 px-3 font-mono text-xs text-[#163024] tabular-nums whitespace-nowrap">
                           {row.hn}
                         </td>
-                        <td className="py-3 px-4 font-medium text-[#163024] whitespace-nowrap">
+                        <td
+                          className="py-2.5 px-3 font-medium text-[#163024] max-w-[200px] lg:max-w-none truncate"
+                          title={row.fname}
+                        >
                           {row.fname}
                         </td>
-                        <td className="py-3 px-4 text-[#355948] whitespace-nowrap">
+                        <td
+                          className="py-2.5 px-3 text-xs text-[#355948] max-w-[160px] lg:max-w-none truncate"
+                          title={row.dept || '-'}
+                        >
                           {row.dept || '-'}
                         </td>
-                        <td className="py-3 px-4 text-right font-mono font-semibold text-[#1b6b4a] tabular-nums whitespace-nowrap">
+                        <td className="py-2.5 px-3 text-right font-mono text-xs font-semibold text-[#1b6b4a] tabular-nums whitespace-nowrap">
                           {row.appointments.length.toLocaleString()} ครั้ง
                         </td>
-                        <td className="py-3 px-4 text-right whitespace-nowrap">
+                        <td className="py-2.5 px-3 text-right whitespace-nowrap">
                           {row.appointments.length > 0 ? (
                             <button
                               type="button"
@@ -486,13 +492,13 @@ export function ChronicFollowUpReport({ conditionType }: ChronicFollowUpReportPr
                                 e.stopPropagation();
                                 toggleExpand(row.hn);
                               }}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-[#c5dfd0] bg-white text-[#145339] hover:bg-[#e3f2e8] transition-colors"
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-lg border border-[#c5dfd0] bg-white text-[#145339] hover:bg-[#e3f2e8] transition-colors"
                             >
                               <Pencil className="w-3.5 h-3.5" />
                               <span>
                                 {isExpanded
                                   ? 'ซ่อนรายการนัด'
-                                  : `แสดง/แก้ไขการนัด (${row.appointments.length})`}
+                                  : `แสดง/แก้ไข (${row.appointments.length})`}
                               </span>
                             </button>
                           ) : (
@@ -503,27 +509,27 @@ export function ChronicFollowUpReport({ conditionType }: ChronicFollowUpReportPr
 
                       {isExpanded && row.appointments.length > 0 && (
                         <tr className="bg-[#f7fbf9]">
-                          <td colSpan={6} className="px-4 sm:px-8 py-4 border-t border-[#e1efe6]">
+                          <td colSpan={6} className="px-3 sm:px-5 py-3.5 border-t border-[#e1efe6]">
                             <div className="bg-white border border-[#d4e7db] rounded-xl overflow-hidden">
-                              <div className="px-4 py-2.5 bg-[#eef7f1] border-b border-[#d4e7db] flex items-center justify-between text-xs font-semibold text-[#2a503d]">
-                                <span>
+                              <div className="px-4 py-2.5 bg-[#eef7f1] border-b border-[#d4e7db] flex items-center justify-between gap-2 text-xs font-semibold text-[#2a503d]">
+                                <span className="truncate">
                                   รายการนัดหมายของ {row.fname} (HN: {row.hn})
                                 </span>
-                                <span className="font-mono tabular-nums">
+                                <span className="font-mono tabular-nums shrink-0">
                                   {row.appointments.length} รายการ
                                 </span>
                               </div>
-                              <div className="overflow-x-auto">
-                                <table className="w-full text-left border-collapse text-xs">
+                              <div className="overflow-x-auto lg:overflow-x-visible">
+                                <table className="w-full text-left border-collapse text-xs lg:table-fixed">
                                   <thead>
                                     <tr className="border-b border-[#e5f1ea] text-[#4e705f] bg-[#fafdfb]">
-                                      <th className="py-2.5 px-3 whitespace-nowrap">idappoint</th>
-                                      <th className="py-2.5 px-3 whitespace-nowrap">วันนัด</th>
-                                      <th className="py-2.5 px-3 whitespace-nowrap">เวลานัด</th>
-                                      <th className="py-2.5 px-3 whitespace-nowrap">คลินิก</th>
-                                      <th className="py-2.5 px-3 whitespace-nowrap">สถานะ</th>
-                                      <th className="py-2.5 px-3 whitespace-nowrap">ผล</th>
-                                      <th className="py-2.5 px-3 text-right whitespace-nowrap">
+                                      <th className="py-2 px-2.5 w-[108px] whitespace-nowrap">idappoint</th>
+                                      <th className="py-2 px-2.5 w-[92px] whitespace-nowrap">วันนัด</th>
+                                      <th className="py-2 px-2 w-[72px] whitespace-nowrap">เวลานัด</th>
+                                      <th className="py-2 px-2.5 lg:w-[20%] whitespace-nowrap">คลินิก</th>
+                                      <th className="py-2 px-2.5 w-[110px] whitespace-nowrap">สถานะ</th>
+                                      <th className="py-2 px-2.5 whitespace-nowrap">ผล</th>
+                                      <th className="py-2 px-2.5 w-[116px] text-right whitespace-nowrap">
                                         แก้ไข
                                       </th>
                                     </tr>
@@ -534,25 +540,31 @@ export function ChronicFollowUpReport({ conditionType }: ChronicFollowUpReportPr
                                         key={appt.idappoint}
                                         className="hover:bg-[#f4faf6]"
                                       >
-                                        <td className="py-2.5 px-3 font-mono text-[#355948] tabular-nums whitespace-nowrap">
+                                        <td className="py-2 px-2.5 font-mono text-[#355948] tabular-nums whitespace-nowrap truncate">
                                           {appt.idappoint}
                                         </td>
-                                        <td className="py-2.5 px-3 font-mono text-[#163024] tabular-nums whitespace-nowrap">
+                                        <td className="py-2 px-2.5 font-mono text-[#163024] tabular-nums whitespace-nowrap">
                                           {appt.appointdate || '-'}
                                         </td>
-                                        <td className="py-2.5 px-3 font-mono text-[#163024] tabular-nums whitespace-nowrap">
+                                        <td className="py-2 px-2 font-mono text-[#163024] tabular-nums whitespace-nowrap">
                                           {appt.appoint_time || '-'}
                                         </td>
-                                        <td className="py-2.5 px-3 text-[#2a503d] whitespace-nowrap">
+                                        <td
+                                          className="py-2 px-2.5 text-[#2a503d] truncate"
+                                          title={appt.deptDesc || appt.appoint_dept || ''}
+                                        >
                                           {appt.deptDesc || appt.appoint_dept || '-'}
                                         </td>
-                                        <td className="py-2.5 px-3 whitespace-nowrap">
+                                        <td className="py-2 px-2.5 whitespace-nowrap">
                                           {renderStatusInline(appt.status)}
                                         </td>
-                                        <td className="py-2.5 px-3 text-[#355948] max-w-[220px] truncate">
+                                        <td
+                                          className="py-2 px-2.5 text-[#355948] truncate"
+                                          title={appt.result || ''}
+                                        >
                                           {appt.result || '-'}
                                         </td>
-                                        <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                                        <td className="py-2 px-2.5 text-right whitespace-nowrap">
                                           <button
                                             type="button"
                                             onClick={() => openEditAppointment(appt)}
