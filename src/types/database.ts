@@ -52,6 +52,7 @@ export interface TblFollow {
   followresult: string | null;
   ect: string | null;
   followdate: string | null;
+  ncd: string | null;
 }
 
 export interface TblFollowResult {

@@ -85,6 +85,7 @@ export function FollowUpFormSection({
 
   const formCardRef = useRef<HTMLDivElement | null>(null);
   const pickerRef = useRef<HTMLDivElement | null>(null);
+  const ncdColumnKeyRef = useRef<'ncd' | 'ืncd'>('ncd');
 
   const [eligiblePatients, setEligiblePatients] = useState<
     Array<Pick<TblPat, 'hn' | 'fname' | 'dept'>>
@@ -169,7 +170,7 @@ export function FollowUpFormSection({
           .order('followresult', { ascending: true }),
         supabase
           .from('tblfollow')
-          .select('idfollow,hn,fname,followplace,followresult,ect,followdate')
+          .select('*')
           .order('followdate', { ascending: false })
           .order('idfollow', { ascending: false })
           .limit(500),
@@ -199,7 +200,26 @@ export function FollowUpFormSection({
         }
         setFollowRows([]);
       } else {
-        setFollowRows((followRes.data || []) as TblFollow[]);
+        const rawList = (followRes.data || []) as Array<Record<string, unknown>>;
+        if (rawList.length > 0) {
+          const sample = rawList[0];
+          if ('ncd' in sample) {
+            ncdColumnKeyRef.current = 'ncd';
+          } else if ('ืncd' in sample) {
+            ncdColumnKeyRef.current = 'ืncd';
+          }
+        }
+        const normalized: TblFollow[] = rawList.map((r) => ({
+          idfollow: String(r.idfollow ?? ''),
+          hn: (r.hn as number | string) ?? '',
+          fname: (r.fname as string | null) ?? null,
+          followplace: (r.followplace as string | null) ?? null,
+          followresult: (r.followresult as string | null) ?? null,
+          ect: (r.ect as string | null) ?? null,
+          followdate: (r.followdate as string | null) ?? null,
+          ncd: (r.ncd as string | null) ?? (r['ืncd'] as string | null) ?? null,
+        }));
+        setFollowRows(normalized);
       }
     } catch (err) {
       setGeneralError(parseSupabaseError(err).message);
@@ -249,8 +269,12 @@ export function FollowUpFormSection({
   const filteredTableRows = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     return followRows.filter((r) => {
-      if (scopeFilter === 'conditionOnly' && eligiblePatients.length > 0) {
-        if (!eligibleHnSet.has(Number(r.hn))) return false;
+      if (scopeFilter === 'conditionOnly') {
+        if (r.ncd) {
+          if (r.ncd.toLowerCase() !== conditionType) return false;
+        } else if (eligiblePatients.length > 0) {
+          if (!eligibleHnSet.has(Number(r.hn))) return false;
+        }
       }
       if (!q) return true;
       return (
@@ -260,10 +284,11 @@ export function FollowUpFormSection({
         (r.followplace || '').toLowerCase().includes(q) ||
         (r.followresult || '').toLowerCase().includes(q) ||
         (r.ect || '').toLowerCase().includes(q) ||
+        (r.ncd || '').toLowerCase().includes(q) ||
         (r.followdate || '').toLowerCase().includes(q)
       );
     });
-  }, [followRows, scopeFilter, eligiblePatients.length, eligibleHnSet, searchTerm]);
+  }, [followRows, scopeFilter, conditionType, eligiblePatients.length, eligibleHnSet, searchTerm]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -281,7 +306,7 @@ export function FollowUpFormSection({
     const finalId = isEditing ? idfollow.trim() : idfollow.trim() || generateIdFollow();
     const hnNum = /^\d+$/.test(hn.trim()) ? Number(hn.trim()) : hn.trim();
 
-    const payload = {
+    const baseFields = {
       idfollow: finalId,
       hn: hnNum,
       fname: fname.trim() || null,
@@ -291,22 +316,42 @@ export function FollowUpFormSection({
       followdate: followdate.trim() || null,
     };
 
+    const writeRecord = async (ncdColKey: 'ncd' | 'ืncd') => {
+      const payload = { ...baseFields, [ncdColKey]: conditionType };
+      if (!isEditing) {
+        return await supabase.from('tblfollow').insert([payload]).select();
+      }
+      const { idfollow: _id, ...updates } = payload;
+      return await supabase
+        .from('tblfollow')
+        .update(updates)
+        .eq('idfollow', finalId)
+        .select();
+    };
+
     const res = await executeWithSavingAlert(
       async () => {
-        if (!isEditing) {
-          return await supabase.from('tblfollow').insert([payload]).select();
+        const primaryKey = ncdColumnKeyRef.current;
+        const firstAttempt = await writeRecord(primaryKey);
+        if (firstAttempt.error) {
+          const errCode = (firstAttempt.error as { code?: string }).code;
+          const errMsg = (firstAttempt.error as { message?: string }).message || '';
+          const missingCol = errCode === '42703' || errCode === 'PGRST204' || errMsg.includes('Could not find');
+          if (missingCol) {
+            const fallbackKey: 'ncd' | 'ืncd' = primaryKey === 'ncd' ? 'ืncd' : 'ncd';
+            const retryAttempt = await writeRecord(fallbackKey);
+            if (!retryAttempt.error) {
+              ncdColumnKeyRef.current = fallbackKey;
+            }
+            return retryAttempt;
+          }
         }
-        const { idfollow: _id, ...updates } = payload;
-        return await supabase
-          .from('tblfollow')
-          .update(updates)
-          .eq('idfollow', finalId)
-          .select();
+        return firstAttempt;
       },
       {
         loadingTitle: `กำลังบันทึกข้อมูล${title} (tblfollow)...`,
         successTitle: isEditing ? 'แก้ไขข้อมูลติดตามสำเร็จ' : 'บันทึกข้อมูลติดตามสำเร็จ',
-        successText: `${payload.fname || payload.hn} · ${payload.followresult || '-'}`,
+        successText: `${baseFields.fname || baseFields.hn} · ${baseFields.followresult || '-'} (ncd: ${conditionType})`,
         errorTitle: 'บันทึกข้อมูลไม่สำเร็จ',
       }
     );
@@ -436,7 +481,7 @@ export function FollowUpFormSection({
             </div>
 
             {/* fname searchable from tblpat */}
-            <div className="md:col-span-6 relative" ref={pickerRef}>
+            <div className="md:col-span-5 relative" ref={pickerRef}>
               <label className={`block text-xs font-semibold mb-1 ${theme.label}`}>
                 ชื่อ-นามสกุล ({conditionText}) <span className="text-[#b91c1c]">*</span>
               </label>
@@ -499,7 +544,7 @@ export function FollowUpFormSection({
             </div>
 
             {/* hn (read-only, synced with selected fname) */}
-            <div className="md:col-span-3">
+            <div className="md:col-span-2">
               <label className={`block text-xs font-semibold mb-1 ${theme.label}`}>
                 HN
               </label>
@@ -507,8 +552,21 @@ export function FollowUpFormSection({
                 type="text"
                 readOnly
                 value={hn}
-                placeholder="แสดงอัตโนมัติตามชื่อ-นามสกุล"
+                placeholder="แสดงอัตโนมัติ"
                 className={`w-full px-3.5 py-2.5 text-sm font-mono tabular-nums rounded-xl border ${theme.readonlyInput}`}
+              />
+            </div>
+
+            {/* ncd (auto-set: dm or ht) */}
+            <div className="md:col-span-2">
+              <label className={`block text-xs font-semibold mb-1 ${theme.label}`}>
+                กลุ่มโรค (ncd)
+              </label>
+              <input
+                type="text"
+                readOnly
+                value={conditionType}
+                className={`w-full px-3.5 py-2.5 text-sm font-mono font-semibold rounded-xl border ${theme.readonlyInput}`}
               />
             </div>
 
@@ -664,6 +722,7 @@ export function FollowUpFormSection({
                 <th className="py-3 px-4 whitespace-nowrap">สถานที่รับยา</th>
                 <th className="py-3 px-4 whitespace-nowrap">ผลติดตาม</th>
                 <th className="py-3 px-4 whitespace-nowrap">รายละเอียดเพิ่มเติม</th>
+                <th className="py-3 px-4 whitespace-nowrap">ncd</th>
                 <th className="py-3 px-4 whitespace-nowrap">วันที่ติดตาม</th>
                 <th className="py-3 px-4 text-right whitespace-nowrap">จัดการ</th>
               </tr>
@@ -676,7 +735,7 @@ export function FollowUpFormSection({
               {loading && filteredTableRows.length === 0 ? (
                 Array.from({ length: 4 }).map((_, idx) => (
                   <tr key={idx} className="animate-pulse">
-                    {Array.from({ length: 8 }).map((__, col) => (
+                    {Array.from({ length: 9 }).map((__, col) => (
                       <td key={col} className="py-3.5 px-4">
                         <div className="h-4 bg-[#f1f5f9] rounded w-full max-w-[110px]" />
                       </td>
@@ -685,7 +744,7 @@ export function FollowUpFormSection({
                 ))
               ) : filteredTableRows.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-12 px-4 text-center text-[#5b7f6d]">
+                  <td colSpan={9} className="py-12 px-4 text-center text-[#5b7f6d]">
                     {permissionError
                       ? 'รอการเปิดสิทธิ์เข้าถึงตาราง tblfollow ใน Supabase'
                       : `ไม่พบข้อมูลการ${title}ในตาราง tblfollow`}
@@ -711,6 +770,9 @@ export function FollowUpFormSection({
                     </td>
                     <td className="py-3 px-4 text-[#334155] max-w-[200px] truncate" title={row.ect || ''}>
                       {row.ect || '-'}
+                    </td>
+                    <td className="py-3 px-4 font-mono text-xs text-[#334155] whitespace-nowrap">
+                      {row.ncd || '-'}
                     </td>
                     <td className="py-3 px-4 font-mono text-xs text-[#334155] tabular-nums whitespace-nowrap">
                       {row.followdate || '-'}
