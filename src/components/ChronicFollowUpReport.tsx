@@ -77,7 +77,7 @@ function renderStatusInline(status: string | null) {
 
 export function ChronicFollowUpReport({ conditionType }: ChronicFollowUpReportProps) {
   const isDm = conditionType === 'dm';
-  const title = isDm ? 'รายงานตรวจสอบติดตามเบาหวาน' : 'รายงานตรวจสอบติดตามความดัน';
+  const title = isDm ? 'รายงานติดตามนัดเบาหวาน' : 'รายงานติดตามนัดความดัน';
   const fieldLabel = isDm ? 'dm = "y"' : 'ht = "y"';
 
   const [patients, setPatients] = useState<

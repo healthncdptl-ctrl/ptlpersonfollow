@@ -99,13 +99,13 @@ const NAV_ITEMS: Array<{
   },
   {
     id: 'reportDm',
-    label: 'รายงานติดตามเบาหวาน',
+    label: 'รายงานติดตามนัดเบาหวาน',
     tableHint: 'dm = "y"',
     icon: Droplets,
   },
   {
     id: 'reportHt',
-    label: 'รายงานติดตามความดัน',
+    label: 'รายงานติดตามนัดความดัน',
     tableHint: 'ht = "y"',
     icon: HeartPulse,
   },
