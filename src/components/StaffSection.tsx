@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Search,
   RefreshCw,
@@ -7,12 +7,13 @@ import {
   Trash2,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   ShieldAlert,
 } from 'lucide-react';
 import { supabase, parseSupabaseError } from '../lib/supabase';
 import { confirmDeleteAlert, executeWithSavingAlert } from '../lib/alerts';
 import { ModalShell } from './ModalShell';
-import type { TblPat } from '../types/database';
+import type { TblDept, TblPat, TblPosition } from '../types/database';
 
 interface StaffSectionProps {
   onOpenSqlSetup: () => void;
@@ -83,8 +84,28 @@ export function StaffSection({ onOpenSqlSetup, onCountChange }: StaffSectionProp
   const [isNewRecord, setIsNewRecord] = useState(false);
   const [form, setForm] = useState<PatFormState>(EMPTY_FORM);
 
+  const [deptOptions, setDeptOptions] = useState<TblDept[]>([]);
+  const [positionOptions, setPositionOptions] = useState<TblPosition[]>([]);
+  const [deptPickerOpen, setDeptPickerOpen] = useState(false);
+  const [posPickerOpen, setPosPickerOpen] = useState(false);
+
+  const deptPickerRef = useRef<HTMLDivElement | null>(null);
+  const posPickerRef = useRef<HTMLDivElement | null>(null);
   const onCountChangeRef = useRef(onCountChange);
   onCountChangeRef.current = onCountChange;
+
+  useEffect(() => {
+    const onDocClick = (e: MouseEvent) => {
+      if (deptPickerRef.current && !deptPickerRef.current.contains(e.target as Node)) {
+        setDeptPickerOpen(false);
+      }
+      if (posPickerRef.current && !posPickerRef.current.contains(e.target as Node)) {
+        setPosPickerOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocClick);
+    return () => document.removeEventListener('mousedown', onDocClick);
+  }, []);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -93,6 +114,46 @@ export function StaffSection({ onOpenSqlSetup, onCountChange }: StaffSectionProp
     }, 300);
     return () => clearTimeout(t);
   }, [searchTerm]);
+
+  const fetchLookupOptions = useCallback(async () => {
+    try {
+      const deptRes = await supabase
+        .from('tbldept')
+        .select('dept,status')
+        .order('dept', { ascending: true });
+      if (!deptRes.error) {
+        const list = ((deptRes.data || []) as TblDept[]).filter(
+          (d) => (d.status || '').trim() !== 'จำหน่าย'
+        );
+        setDeptOptions(list);
+      }
+
+      let posRes = await supabase
+        .from('tblposition')
+        .select('position')
+        .order('position', { ascending: true });
+      if (
+        posRes.error &&
+        (posRes.error.code === '42P01' ||
+          posRes.error.code === 'PGRST205' ||
+          String(posRes.error.message || '').toLowerCase().includes('could not find the table'))
+      ) {
+        posRes = await supabase
+          .from('tblpositon')
+          .select('position')
+          .order('position', { ascending: true });
+      }
+      if (!posRes.error) {
+        setPositionOptions((posRes.data || []) as TblPosition[]);
+      }
+    } catch {
+      // Ignore optional lookup errors if tables aren't provisioned yet
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchLookupOptions();
+  }, [fetchLookupOptions]);
 
   const fetchStaff = useCallback(async () => {
     setLoading(true);
@@ -163,9 +224,30 @@ export function StaffSection({ onOpenSqlSetup, onCountChange }: StaffSectionProp
     }));
   };
 
+  const matchingDepts = useMemo(() => {
+    const q = form.dept.trim().toLowerCase();
+    const exactMatch = deptOptions.some((d) => d.dept === form.dept.trim());
+    if (!q || exactMatch) return deptOptions.slice(0, 60);
+    return deptOptions
+      .filter((d) => d.dept.toLowerCase().includes(q))
+      .slice(0, 60);
+  }, [deptOptions, form.dept]);
+
+  const matchingPositions = useMemo(() => {
+    const q = form.position.trim().toLowerCase();
+    const exactMatch = positionOptions.some((p) => p.position === form.position.trim());
+    if (!q || exactMatch) return positionOptions.slice(0, 60);
+    return positionOptions
+      .filter((p) => p.position.toLowerCase().includes(q))
+      .slice(0, 60);
+  }, [positionOptions, form.position]);
+
   const openCreateModal = () => {
     setIsNewRecord(true);
     setForm(EMPTY_FORM);
+    setDeptPickerOpen(false);
+    setPosPickerOpen(false);
+    fetchLookupOptions();
     setModalOpen(true);
   };
 
@@ -189,6 +271,9 @@ export function StaffSection({ onOpenSqlSetup, onCountChange }: StaffSectionProp
       ht: item.ht != null ? String(item.ht) : '',
       status: item.status != null ? String(item.status) : '',
     });
+    setDeptPickerOpen(false);
+    setPosPickerOpen(false);
+    fetchLookupOptions();
     setModalOpen(true);
   };
 
@@ -526,24 +611,112 @@ export function StaffSection({ onOpenSqlSetup, onCountChange }: StaffSectionProp
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-medium text-[#355948] mb-1">แผนก</label>
-              <input
-                type="text"
-                value={form.dept}
-                onChange={(e) => setForm({ ...form, dept: e.target.value })}
-                className="w-full px-3.5 py-2 text-sm rounded-xl border border-[#cde3d5] bg-white text-[#163024] focus:outline-none focus:ring-2 focus:ring-[#1b6b4a]/25"
-              />
+            <div className="relative" ref={deptPickerRef}>
+              <label className="block text-xs font-medium text-[#355948] mb-1">
+                หน่วยงาน / แผนก (tbldept)
+              </label>
+              <div className="relative">
+                <input
+                  type="text"
+                  value={form.dept}
+                  onFocus={() => setDeptPickerOpen(true)}
+                  onChange={(e) => {
+                    setForm({ ...form, dept: e.target.value });
+                    setDeptPickerOpen(true);
+                  }}
+                  placeholder="พิมพ์ค้นหาหรือเลือกหน่วยงาน..."
+                  className="w-full pl-3.5 pr-9 py-2 text-sm rounded-xl border border-[#cde3d5] bg-white text-[#163024] focus:outline-none focus:ring-2 focus:ring-[#1b6b4a]/25"
+                />
+                <button
+                  type="button"
+                  onClick={() => setDeptPickerOpen((v) => !v)}
+                  aria-label="แสดงตัวเลือกหน่วยงาน"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded text-[#4e705f] hover:text-[#163024]"
+                >
+                  <ChevronDown className="w-4 h-4" />
+                </button>
+              </div>
+              {deptPickerOpen && (
+                <div className="absolute z-30 mt-1 w-full bg-white border border-[#cde3d5] rounded-xl shadow-lg max-h-48 overflow-y-auto">
+                  {deptOptions.length === 0 ? (
+                    <div className="px-3.5 py-2.5 text-xs text-[#5b7f6d]">
+                      ไม่พบรายการหน่วยงานใน tbldept (สามารถพิมพ์กรอกได้)
+                    </div>
+                  ) : matchingDepts.length === 0 ? (
+                    <div className="px-3.5 py-2.5 text-xs text-[#5b7f6d]">
+                      ไม่พบหน่วยงานที่ตรงกับ "{form.dept}"
+                    </div>
+                  ) : (
+                    matchingDepts.map((d) => (
+                      <button
+                        key={d.dept}
+                        type="button"
+                        onClick={() => {
+                          setForm({ ...form, dept: d.dept });
+                          setDeptPickerOpen(false);
+                        }}
+                        className="w-full text-left px-3.5 py-2 text-sm text-[#163024] hover:bg-[#eef7f1] hover:text-[#145339] border-b border-[#f1f6f3] last:border-b-0 transition-colors"
+                      >
+                        {d.dept}
+                      </button>
+                    ))
+                  )}
+                </div>
+              )}
             </div>
 
-            <div>
-              <label className="block text-xs font-medium text-[#355948] mb-1">ตำแหน่ง</label>
-              <input
-                type="text"
-                value={form.position}
-                onChange={(e) => setForm({ ...form, position: e.target.value })}
-                className="w-full px-3.5 py-2 text-sm rounded-xl border border-[#cde3d5] bg-white text-[#163024] focus:outline-none focus:ring-2 focus:ring-[#1b6b4a]/25"
-              />
+            <div className="relative" ref={posPickerRef}>
+              <label className="block text-xs font-medium text-[#355948] mb-1">
+                ตำแหน่ง (tblposition)
+              </label>
+              <div className="relative">
+                <input
+                  type="text"
+                  value={form.position}
+                  onFocus={() => setPosPickerOpen(true)}
+                  onChange={(e) => {
+                    setForm({ ...form, position: e.target.value });
+                    setPosPickerOpen(true);
+                  }}
+                  placeholder="พิมพ์ค้นหาหรือเลือกตำแหน่ง..."
+                  className="w-full pl-3.5 pr-9 py-2 text-sm rounded-xl border border-[#cde3d5] bg-white text-[#163024] focus:outline-none focus:ring-2 focus:ring-[#1b6b4a]/25"
+                />
+                <button
+                  type="button"
+                  onClick={() => setPosPickerOpen((v) => !v)}
+                  aria-label="แสดงตัวเลือกตำแหน่ง"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded text-[#4e705f] hover:text-[#163024]"
+                >
+                  <ChevronDown className="w-4 h-4" />
+                </button>
+              </div>
+              {posPickerOpen && (
+                <div className="absolute z-30 mt-1 w-full bg-white border border-[#cde3d5] rounded-xl shadow-lg max-h-48 overflow-y-auto">
+                  {positionOptions.length === 0 ? (
+                    <div className="px-3.5 py-2.5 text-xs text-[#5b7f6d]">
+                      ไม่พบรายการตำแหน่งใน tblposition (สามารถพิมพ์กรอกได้)
+                    </div>
+                  ) : matchingPositions.length === 0 ? (
+                    <div className="px-3.5 py-2.5 text-xs text-[#5b7f6d]">
+                      ไม่พบตำแหน่งที่ตรงกับ "{form.position}"
+                    </div>
+                  ) : (
+                    matchingPositions.map((p) => (
+                      <button
+                        key={p.position}
+                        type="button"
+                        onClick={() => {
+                          setForm({ ...form, position: p.position });
+                          setPosPickerOpen(false);
+                        }}
+                        className="w-full text-left px-3.5 py-2 text-sm text-[#163024] hover:bg-[#eef7f1] hover:text-[#145339] border-b border-[#f1f6f3] last:border-b-0 transition-colors"
+                      >
+                        {p.position}
+                      </button>
+                    ))
+                  )}
+                </div>
+              )}
             </div>
 
             <div>

@@ -15,18 +15,22 @@ import {
   BarChart3,
   LogOut,
   UserCheck,
+  Briefcase,
+  Building2,
 } from 'lucide-react';
 import { supabase } from './lib/supabase';
 import { MeetingsSection } from './components/MeetingsSection';
 import { StaffSection } from './components/StaffSection';
 import { ExerciseLogSection } from './components/ExerciseLogSection';
 import { CaloriesSection } from './components/CaloriesSection';
+import { PositionSection } from './components/PositionSection';
+import { DeptSection } from './components/DeptSection';
 import { ImportSection } from './components/ImportSection';
 import { ChronicFollowUpReport } from './components/ChronicFollowUpReport';
 import { FollowUpFormSection } from './components/FollowUpFormSection';
 import { FollowResultSection } from './components/FollowResultSection';
 import { FollowUpSummaryReport } from './components/FollowUpSummaryReport';
-import { SqlSetupModal } from './components/SqlSetupModal';
+import { SqlSetupModal, type SqlScriptTab } from './components/SqlSetupModal';
 import { HnLoginGate, type AuthStaffUser } from './components/HnLoginGate';
 import type { ActiveSection } from './types/database';
 
@@ -51,6 +55,8 @@ interface TableCounts {
   tblpat: number | null;
   tblnoteex: number | null;
   tblCal: number | null;
+  tblposition?: number | null;
+  tbldept?: number | null;
   followDm?: number | null;
   followHt?: number | null;
   followResult?: number | null;
@@ -131,6 +137,18 @@ const NAV_GROUPS: Array<{
         icon: Users,
       },
       {
+        id: 'tblposition',
+        label: 'ตำแหน่ง',
+        tableHint: 'tblposition',
+        icon: Briefcase,
+      },
+      {
+        id: 'tbldept',
+        label: 'หน่วยงาน',
+        tableHint: 'tbldept',
+        icon: Building2,
+      },
+      {
         id: 'tblCal',
         label: 'เกณฑ์พลังงาน',
         tableHint: 'tblCal',
@@ -158,6 +176,7 @@ export default function App() {
   const [authUser, setAuthUser] = useState<AuthStaffUser | null>(() => readSavedAuthUser());
   const [activeSection, setActiveSection] = useState<ActiveSection>('followDm');
   const [sqlModalOpen, setSqlModalOpen] = useState(false);
+  const [sqlModalTab, setSqlModalTab] = useState<SqlScriptTab>('tblposition');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [counts, setCounts] = useState<TableCounts>({
     tblMeete: null,
@@ -165,6 +184,11 @@ export default function App() {
     tblnoteex: null,
     tblCal: null,
   });
+
+  const openSqlSetup = useCallback((tab: SqlScriptTab = 'tblposition') => {
+    setSqlModalTab(tab);
+    setSqlModalOpen(true);
+  }, []);
 
   const handleLoginSuccess = useCallback((user: AuthStaffUser) => {
     try {
@@ -189,18 +213,29 @@ export default function App() {
     if (!authUser) return;
     let active = true;
     async function loadSummaryCounts() {
-      const [meetRes, patRes, noteRes, calRes] = await Promise.all([
+      const [meetRes, patRes, noteRes, calRes, posResPrimary, deptRes] = await Promise.all([
         supabase.from('tblMeet').select('idappoint', { count: 'exact', head: true }),
         supabase.from('tblpat').select('hn', { count: 'exact', head: true }),
         supabase.from('tblnoteex').select('idexp', { count: 'exact', head: true }),
         supabase.from('tblCal').select('exercise', { count: 'exact', head: true }),
+        supabase.from('tblposition').select('position', { count: 'exact', head: true }),
+        supabase.from('tbldept').select('dept', { count: 'exact', head: true }),
       ]);
+      let posRes = posResPrimary;
+      if (posRes.error) {
+        const altPos = await supabase
+          .from('tblpositon')
+          .select('position', { count: 'exact', head: true });
+        if (!altPos.error) posRes = altPos;
+      }
       if (!active) return;
       setCounts({
         tblMeete: meetRes.error ? null : (meetRes.count ?? 0),
         tblpat: patRes.error ? null : (patRes.count ?? 0),
         tblnoteex: noteRes.error ? null : (noteRes.count ?? 0),
         tblCal: calRes.error ? null : (calRes.count ?? 0),
+        tblposition: posRes.error ? null : (posRes.count ?? 0),
+        tbldept: deptRes.error ? null : (deptRes.count ?? 0),
       });
     }
     loadSummaryCounts();
@@ -220,6 +255,8 @@ export default function App() {
   const handlePatCount = useCallback((c: number) => handleCountChange('tblpat', c), [handleCountChange]);
   const handleNoteExCount = useCallback((c: number) => handleCountChange('tblnoteex', c), [handleCountChange]);
   const handleCalCount = useCallback((c: number) => handleCountChange('tblCal', c), [handleCountChange]);
+  const handlePositionCount = useCallback((c: number) => handleCountChange('tblposition', c), [handleCountChange]);
+  const handleDeptCount = useCallback((c: number) => handleCountChange('tbldept', c), [handleCountChange]);
 
   const refreshMeetCount = useCallback(async () => {
     const meetRes = await supabase
@@ -238,6 +275,30 @@ export default function App() {
       handlePatCount(patRes.count ?? 0);
     }
   }, [handlePatCount]);
+
+  const refreshPositionCount = useCallback(async () => {
+    let res = await supabase
+      .from('tblposition')
+      .select('position', { count: 'exact', head: true });
+    if (res.error) {
+      const retry = await supabase
+        .from('tblpositon')
+        .select('position', { count: 'exact', head: true });
+      if (!retry.error) res = retry;
+    }
+    if (!res.error) {
+      handlePositionCount(res.count ?? 0);
+    }
+  }, [handlePositionCount]);
+
+  const refreshDeptCount = useCallback(async () => {
+    const res = await supabase
+      .from('tbldept')
+      .select('dept', { count: 'exact', head: true });
+    if (!res.error) {
+      handleDeptCount(res.count ?? 0);
+    }
+  }, [handleDeptCount]);
 
   const currentNav = NAV_ITEMS.find((item) => item.id === activeSection)!;
   const currentGroup = NAV_GROUPS.find((group) =>
@@ -437,43 +498,55 @@ export default function App() {
 
           {activeSection === 'tblMeete' && (
             <MeetingsSection
-              onOpenSqlSetup={() => setSqlModalOpen(true)}
+              onOpenSqlSetup={() => openSqlSetup('all')}
               onCountChange={handleMeetCount}
             />
           )}
           {activeSection === 'tblpat' && (
             <StaffSection
-              onOpenSqlSetup={() => setSqlModalOpen(true)}
+              onOpenSqlSetup={() => openSqlSetup('all')}
               onCountChange={handlePatCount}
+            />
+          )}
+          {activeSection === 'tblposition' && (
+            <PositionSection
+              onOpenSqlSetup={() => openSqlSetup('tblposition')}
+              onCountChange={handlePositionCount}
+            />
+          )}
+          {activeSection === 'tbldept' && (
+            <DeptSection
+              onOpenSqlSetup={() => openSqlSetup('org')}
+              onCountChange={handleDeptCount}
             />
           )}
           {activeSection === 'tblnoteex' && (
             <ExerciseLogSection
-              onOpenSqlSetup={() => setSqlModalOpen(true)}
+              onOpenSqlSetup={() => openSqlSetup('all')}
               onCountChange={handleNoteExCount}
             />
           )}
           {activeSection === 'tblCal' && (
             <CaloriesSection
-              onOpenSqlSetup={() => setSqlModalOpen(true)}
+              onOpenSqlSetup={() => openSqlSetup('all')}
               onCountChange={handleCalCount}
             />
           )}
           {activeSection === 'followDm' && (
             <FollowUpFormSection
               conditionType="dm"
-              onOpenSqlSetup={() => setSqlModalOpen(true)}
+              onOpenSqlSetup={() => openSqlSetup('follow')}
             />
           )}
           {activeSection === 'followHt' && (
             <FollowUpFormSection
               conditionType="ht"
-              onOpenSqlSetup={() => setSqlModalOpen(true)}
+              onOpenSqlSetup={() => openSqlSetup('follow')}
             />
           )}
           {activeSection === 'followResult' && (
             <FollowResultSection
-              onOpenSqlSetup={() => setSqlModalOpen(true)}
+              onOpenSqlSetup={() => openSqlSetup('follow')}
             />
           )}
           {activeSection === 'reportDm' && (
@@ -489,15 +562,23 @@ export default function App() {
             <ImportSection
               onImportMeetSuccess={refreshMeetCount}
               onImportPatSuccess={refreshPatCount}
+              onImportPositionSuccess={refreshPositionCount}
+              onImportDeptSuccess={refreshDeptCount}
               onGoToMeetings={() => setActiveSection('tblMeete')}
               onGoToStaff={() => setActiveSection('tblpat')}
+              onGoToPosition={() => setActiveSection('tblposition')}
+              onGoToDept={() => setActiveSection('tbldept')}
               patCount={counts.tblpat}
             />
           )}
         </main>
       </div>
 
-      <SqlSetupModal open={sqlModalOpen} onClose={() => setSqlModalOpen(false)} />
+      <SqlSetupModal
+        open={sqlModalOpen}
+        onClose={() => setSqlModalOpen(false)}
+        defaultTab={sqlModalTab}
+      />
     </div>
   );
 }

@@ -47,14 +47,107 @@ CREATE POLICY "tblfollowresult_delete_policy" ON public.tblfollowresult
   FOR DELETE TO anon, authenticated USING (true);
 `;
 
-export const SUPABASE_RLS_SQL = `-- ============================================================================
--- สคริปต์เปิดสิทธิ์ Schema, ตาราง และตั้งค่า Row Level Security (RLS) Policy
--- สำหรับระบบ "ติดตามบุคลากร" (tblpat, tblMeet, tblCal, tblnoteex, tblfollow, tblfollowresult)
+export const SUPABASE_POSITION_RLS_SQL = `-- ============================================================================
+-- สคริปต์เปิดสิทธิ์ Schema, ตาราง tblposition (เพิ่ม ลบ แก้ไข ค้นหา)
+-- และตั้งค่า Row Level Security (RLS) Policy สำหรับตาราง tblposition
 -- นำไปวางและกด Run ใน Supabase Dashboard -> SQL Editor
 -- ============================================================================
 
--- 0. เพิ่มคอลัมน์ status ในตาราง tblpat (หากยังไม่มี)
+-- 0. สร้างตาราง tblposition (หากยังไม่มี)
+CREATE TABLE IF NOT EXISTS public.tblposition (
+  position text PRIMARY KEY
+);
+
+-- 1. เปิดสิทธิ์เข้าถึง Schema public
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+
+-- 2. เปิดสิทธิ์เข้าถึงตาราง tblposition (เพิ่ม ลบ แก้ไข ค้นหา)
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.tblposition TO anon, authenticated;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;
+
+-- 3. เปิดใช้งาน Row Level Security (RLS) สำหรับตาราง tblposition
+ALTER TABLE public.tblposition ENABLE ROW LEVEL SECURITY;
+
+-- 4. ตั้งค่า Row Level Security (RLS) Policy สำหรับตาราง tblposition
+DROP POLICY IF EXISTS "tblposition_select_policy" ON public.tblposition;
+DROP POLICY IF EXISTS "tblposition_insert_policy" ON public.tblposition;
+DROP POLICY IF EXISTS "tblposition_update_policy" ON public.tblposition;
+DROP POLICY IF EXISTS "tblposition_delete_policy" ON public.tblposition;
+
+CREATE POLICY "tblposition_select_policy" ON public.tblposition
+  FOR SELECT TO anon, authenticated USING (true);
+
+CREATE POLICY "tblposition_insert_policy" ON public.tblposition
+  FOR INSERT TO anon, authenticated WITH CHECK (true);
+
+CREATE POLICY "tblposition_update_policy" ON public.tblposition
+  FOR UPDATE TO anon, authenticated USING (true) WITH CHECK (true);
+
+CREATE POLICY "tblposition_delete_policy" ON public.tblposition
+  FOR DELETE TO anon, authenticated USING (true);
+`;
+
+export const SUPABASE_ORG_RLS_SQL = `-- ============================================================================
+-- สคริปต์สร้างตาราง เปิดสิทธิ์ Schema และตั้งค่า RLS Policy
+-- สำหรับตาราง tblposition (ตำแหน่ง) และ tbldept (หน่วยงาน)
+-- นำไปวางและกด Run ใน Supabase Dashboard -> SQL Editor
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS public.tblposition (
+  position text PRIMARY KEY
+);
+
+CREATE TABLE IF NOT EXISTS public.tbldept (
+  dept text PRIMARY KEY,
+  status text DEFAULT 'ใช้งาน'
+);
+
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.tblposition TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.tbldept TO anon, authenticated;
+
+ALTER TABLE public.tblposition ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.tbldept ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "tblposition_select_policy" ON public.tblposition;
+DROP POLICY IF EXISTS "tblposition_insert_policy" ON public.tblposition;
+DROP POLICY IF EXISTS "tblposition_update_policy" ON public.tblposition;
+DROP POLICY IF EXISTS "tblposition_delete_policy" ON public.tblposition;
+
+CREATE POLICY "tblposition_select_policy" ON public.tblposition
+  FOR SELECT TO anon, authenticated USING (true);
+CREATE POLICY "tblposition_insert_policy" ON public.tblposition
+  FOR INSERT TO anon, authenticated WITH CHECK (true);
+CREATE POLICY "tblposition_update_policy" ON public.tblposition
+  FOR UPDATE TO anon, authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "tblposition_delete_policy" ON public.tblposition
+  FOR DELETE TO anon, authenticated USING (true);
+
+DROP POLICY IF EXISTS "tbldept_select_policy" ON public.tbldept;
+DROP POLICY IF EXISTS "tbldept_insert_policy" ON public.tbldept;
+DROP POLICY IF EXISTS "tbldept_update_policy" ON public.tbldept;
+DROP POLICY IF EXISTS "tbldept_delete_policy" ON public.tbldept;
+
+CREATE POLICY "tbldept_select_policy" ON public.tbldept
+  FOR SELECT TO anon, authenticated USING (true);
+CREATE POLICY "tbldept_insert_policy" ON public.tbldept
+  FOR INSERT TO anon, authenticated WITH CHECK (true);
+CREATE POLICY "tbldept_update_policy" ON public.tbldept
+  FOR UPDATE TO anon, authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "tbldept_delete_policy" ON public.tbldept
+  FOR DELETE TO anon, authenticated USING (true);
+`;
+
+export const SUPABASE_RLS_SQL = `-- ============================================================================
+-- สคริปต์เปิดสิทธิ์ Schema, ตาราง และตั้งค่า Row Level Security (RLS) Policy
+-- สำหรับระบบ "ติดตามบุคลากร" (tblpat, tblMeet, tblCal, tblnoteex, tblfollow, tblfollowresult, tblposition, tbldept)
+-- นำไปวางและกด Run ใน Supabase Dashboard -> SQL Editor
+-- ============================================================================
+
+-- 0. เพิ่มคอลัมน์ status ในตาราง tblpat และสร้าง tblposition / tbldept (หากยังไม่มี)
 ALTER TABLE public."tblpat" ADD COLUMN IF NOT EXISTS status text;
+CREATE TABLE IF NOT EXISTS public.tblposition (position text PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS public.tbldept (dept text PRIMARY KEY, status text DEFAULT 'ใช้งาน');
 
 -- 1. เปิดสิทธิ์เข้าถึง Schema public สำหรับ role anon และ authenticated
 GRANT USAGE ON SCHEMA public TO anon, authenticated;
@@ -66,6 +159,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public."tblCal" TO anon, authentic
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public."tblnoteex" TO anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.tblfollow TO anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.tblfollowresult TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.tblposition TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.tbldept TO anon, authenticated;
 
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;
 
@@ -76,6 +171,8 @@ ALTER TABLE public."tblCal" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public."tblnoteex" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tblfollow ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tblfollowresult ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.tblposition ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.tbldept ENABLE ROW LEVEL SECURITY;
 
 -- 4. RLS Policy: tblpat
 DROP POLICY IF EXISTS "tblpat_select_policy" ON public."tblpat";
@@ -165,5 +262,35 @@ CREATE POLICY "tblfollowresult_insert_policy" ON public.tblfollowresult
 CREATE POLICY "tblfollowresult_update_policy" ON public.tblfollowresult
   FOR UPDATE TO anon, authenticated USING (true) WITH CHECK (true);
 CREATE POLICY "tblfollowresult_delete_policy" ON public.tblfollowresult
+  FOR DELETE TO anon, authenticated USING (true);
+
+-- 10. RLS Policy: tblposition
+DROP POLICY IF EXISTS "tblposition_select_policy" ON public.tblposition;
+DROP POLICY IF EXISTS "tblposition_insert_policy" ON public.tblposition;
+DROP POLICY IF EXISTS "tblposition_update_policy" ON public.tblposition;
+DROP POLICY IF EXISTS "tblposition_delete_policy" ON public.tblposition;
+
+CREATE POLICY "tblposition_select_policy" ON public.tblposition
+  FOR SELECT TO anon, authenticated USING (true);
+CREATE POLICY "tblposition_insert_policy" ON public.tblposition
+  FOR INSERT TO anon, authenticated WITH CHECK (true);
+CREATE POLICY "tblposition_update_policy" ON public.tblposition
+  FOR UPDATE TO anon, authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "tblposition_delete_policy" ON public.tblposition
+  FOR DELETE TO anon, authenticated USING (true);
+
+-- 11. RLS Policy: tbldept
+DROP POLICY IF EXISTS "tbldept_select_policy" ON public.tbldept;
+DROP POLICY IF EXISTS "tbldept_insert_policy" ON public.tbldept;
+DROP POLICY IF EXISTS "tbldept_update_policy" ON public.tbldept;
+DROP POLICY IF EXISTS "tbldept_delete_policy" ON public.tbldept;
+
+CREATE POLICY "tbldept_select_policy" ON public.tbldept
+  FOR SELECT TO anon, authenticated USING (true);
+CREATE POLICY "tbldept_insert_policy" ON public.tbldept
+  FOR INSERT TO anon, authenticated WITH CHECK (true);
+CREATE POLICY "tbldept_update_policy" ON public.tbldept
+  FOR UPDATE TO anon, authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "tbldept_delete_policy" ON public.tbldept
   FOR DELETE TO anon, authenticated USING (true);
 `;

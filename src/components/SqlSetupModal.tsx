@@ -1,19 +1,44 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Copy, Check, Download, ShieldCheck } from 'lucide-react';
 import { ModalShell } from './ModalShell';
-import { SUPABASE_FOLLOW_RLS_SQL, SUPABASE_RLS_SQL } from '../lib/sqlSetup';
+import {
+  SUPABASE_FOLLOW_RLS_SQL,
+  SUPABASE_ORG_RLS_SQL,
+  SUPABASE_POSITION_RLS_SQL,
+  SUPABASE_RLS_SQL,
+} from '../lib/sqlSetup';
 import { showSaveSuccessAlert } from '../lib/alerts';
+
+export type SqlScriptTab = 'tblposition' | 'org' | 'follow' | 'all';
 
 interface SqlSetupModalProps {
   open: boolean;
   onClose: () => void;
+  defaultTab?: SqlScriptTab;
 }
 
-export function SqlSetupModal({ open, onClose }: SqlSetupModalProps) {
+export function SqlSetupModal({
+  open,
+  onClose,
+  defaultTab = 'tblposition',
+}: SqlSetupModalProps) {
   const [copied, setCopied] = useState(false);
-  const [scriptTab, setScriptTab] = useState<'follow' | 'all'>('follow');
+  const [scriptTab, setScriptTab] = useState<SqlScriptTab>(defaultTab);
 
-  const activeSql = scriptTab === 'follow' ? SUPABASE_FOLLOW_RLS_SQL : SUPABASE_RLS_SQL;
+  useEffect(() => {
+    if (open) {
+      setScriptTab(defaultTab);
+    }
+  }, [open, defaultTab]);
+
+  const activeSql =
+    scriptTab === 'tblposition'
+      ? SUPABASE_POSITION_RLS_SQL
+      : scriptTab === 'org'
+        ? SUPABASE_ORG_RLS_SQL
+        : scriptTab === 'follow'
+          ? SUPABASE_FOLLOW_RLS_SQL
+          : SUPABASE_RLS_SQL;
 
   const handleCopy = async () => {
     try {
@@ -35,9 +60,13 @@ export function SqlSetupModal({ open, onClose }: SqlSetupModalProps) {
     const a = document.createElement('a');
     a.href = url;
     a.download =
-      scriptTab === 'follow'
-        ? 'supabase_follow_rls_setup.sql'
-        : 'supabase_rls_setup.sql';
+      scriptTab === 'tblposition'
+        ? 'supabase_tblposition_rls_setup.sql'
+        : scriptTab === 'org'
+          ? 'supabase_position_dept_setup.sql'
+          : scriptTab === 'follow'
+            ? 'supabase_follow_rls_setup.sql'
+            : 'supabase_rls_setup.sql';
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -47,7 +76,7 @@ export function SqlSetupModal({ open, onClose }: SqlSetupModalProps) {
       open={open}
       onClose={onClose}
       title="สคริปต์เปิดสิทธิ์ Schema และ RLS Policy (Supabase)"
-      subtitle="สำหรับเปิดสิทธิ์เพิ่ม ลบ แก้ไข ค้นหา ในตาราง tblfollow, tblfollowresult และตารางทั้งหมด"
+      subtitle="สำหรับเปิดสิทธิ์เพิ่ม ลบ แก้ไข ค้นหา ในตาราง tblposition, tbldept, tblfollow, tblfollowresult และตารางทั้งหมด"
       maxWidthClass="max-w-3xl"
     >
       <div className="space-y-4">
@@ -64,7 +93,29 @@ export function SqlSetupModal({ open, onClose }: SqlSetupModalProps) {
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex items-center gap-1 p-1 bg-[#eef7f1] rounded-xl border border-[#d4e7db]">
+          <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-[#eef7f1] rounded-xl border border-[#d4e7db]">
+            <button
+              type="button"
+              onClick={() => setScriptTab('tblposition')}
+              className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
+                scriptTab === 'tblposition'
+                  ? 'bg-white text-[#145339] shadow-xs'
+                  : 'text-[#4e705f] hover:text-[#163024]'
+              }`}
+            >
+              tblposition (ตำแหน่ง)
+            </button>
+            <button
+              type="button"
+              onClick={() => setScriptTab('org')}
+              className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
+                scriptTab === 'org'
+                  ? 'bg-white text-[#145339] shadow-xs'
+                  : 'text-[#4e705f] hover:text-[#163024]'
+              }`}
+            >
+              tblposition & tbldept
+            </button>
             <button
               type="button"
               onClick={() => setScriptTab('follow')}
@@ -85,7 +136,7 @@ export function SqlSetupModal({ open, onClose }: SqlSetupModalProps) {
                   : 'text-[#4e705f] hover:text-[#163024]'
               }`}
             >
-              ทุกตาราง (6 ตาราง)
+              ทุกตาราง (8 ตาราง)
             </button>
           </div>
 

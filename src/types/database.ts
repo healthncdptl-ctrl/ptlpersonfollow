@@ -60,11 +60,22 @@ export interface TblFollowResult {
   followresult: string;
 }
 
+export interface TblPosition {
+  position: string;
+}
+
+export interface TblDept {
+  dept: string;
+  status: string | null;
+}
+
 export type ActiveSection =
   | 'tblMeete'
   | 'tblpat'
   | 'tblnoteex'
   | 'tblCal'
+  | 'tblposition'
+  | 'tbldept'
   | 'followDm'
   | 'followHt'
   | 'followResult'
