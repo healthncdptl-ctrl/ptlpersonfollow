@@ -39,7 +39,13 @@ interface WeightTrackingSectionProps {
 
 const PAGE_SIZE = 25;
 
-type TrackingRoundMode = 'all' | 'round1' | 'round2' | 'round3' | 'round4';
+type TrackingRoundMode =
+  | 'all'
+  | 'baseline'
+  | 'round1'
+  | 'round2'
+  | 'round3'
+  | 'round4';
 
 const TRACKING_ROUND_OPTIONS: Array<{
   key: TrackingRoundMode;
@@ -47,6 +53,7 @@ const TRACKING_ROUND_OPTIONS: Array<{
   shortLabel: string;
 }> = [
   { key: 'all', label: 'ทั้งหมด', shortLabel: 'ทั้งหมด' },
+  { key: 'baseline', label: 'ข้อมูลติดตาม', shortLabel: 'ข้อมูลติดตาม' },
   { key: 'round1', label: 'ติดตามครั้งที่ 1', shortLabel: 'ครั้งที่ 1' },
   { key: 'round2', label: 'ติดตามครั้งที่ 2', shortLabel: 'ครั้งที่ 2' },
   { key: 'round3', label: 'ติดตามครั้งที่ 3', shortLabel: 'ครั้งที่ 3' },
@@ -55,6 +62,21 @@ const TRACKING_ROUND_OPTIONS: Array<{
 
 const ROUND_REQUIRED_KEYS: Record<TrackingRoundMode, Array<keyof TblBmi>> = {
   all: ['hn', 'status'],
+  baseline: [
+    'hn',
+    'beforeweight',
+    'beforebmi',
+    'f01',
+    'f02',
+    'f03',
+    'f04',
+    'f05',
+    'ex01',
+    'ex02',
+    'totalbev',
+    'perbev',
+    'status',
+  ],
   round1: ['hn', 'weight01', 'bmi01', 'status'],
   round2: ['hn', 'weight02', 'bmi02', 'status'],
   round3: ['hn', 'weight03', 'bmi03', 'status'],
@@ -1143,8 +1165,24 @@ export function WeightTrackingSection({
                         </div>
                       </td>
                       <td className="py-3 px-3 text-right font-mono text-xs text-[#374151] tabular-nums whitespace-nowrap">
-                        <div>{row.beforeweight ?? '-'} กก.</div>
-                        <div className="text-[#9d174d]">{row.beforebmi ?? '-'}</div>
+                        <div
+                          className={
+                            selectedRound === 'baseline'
+                              ? 'font-semibold text-[#be185d]'
+                              : ''
+                          }
+                        >
+                          {row.beforeweight ?? '-'} กก.
+                        </div>
+                        <div
+                          className={
+                            selectedRound === 'baseline'
+                              ? 'font-semibold text-[#be185d]'
+                              : 'text-[#9d174d]'
+                          }
+                        >
+                          {row.beforebmi ?? '-'}
+                        </div>
                       </td>
                       <td className="py-3 px-3 text-right font-mono text-xs text-[#374151] tabular-nums whitespace-nowrap">
                         <div
@@ -1326,17 +1364,21 @@ export function WeightTrackingSection({
               {TRACKING_ROUND_OPTIONS.map((opt) => {
                 const active = modalRoundTab === opt.key;
                 const roundHasValue =
-                  opt.key === 'round1'
-                    ? form.weight01.trim() !== '' && form.bmi01.trim() !== ''
-                    : opt.key === 'round2'
-                      ? form.weight02.trim() !== '' && form.bmi02.trim() !== ''
-                      : opt.key === 'round3'
-                        ? form.weight03.trim() !== '' && form.bmi03.trim() !== ''
-                        : opt.key === 'round4'
-                          ? form.weight04.trim() !== '' &&
-                            form.bmi04.trim() !== '' &&
-                            form.sf01.trim() !== ''
-                          : false;
+                  opt.key === 'baseline'
+                    ? form.beforeweight.trim() !== '' &&
+                      form.beforebmi.trim() !== '' &&
+                      form.f01.trim() !== ''
+                    : opt.key === 'round1'
+                      ? form.weight01.trim() !== '' && form.bmi01.trim() !== ''
+                      : opt.key === 'round2'
+                        ? form.weight02.trim() !== '' && form.bmi02.trim() !== ''
+                        : opt.key === 'round3'
+                          ? form.weight03.trim() !== '' && form.bmi03.trim() !== ''
+                          : opt.key === 'round4'
+                            ? form.weight04.trim() !== '' &&
+                              form.bmi04.trim() !== '' &&
+                              form.sf01.trim() !== ''
+                            : false;
                 return (
                   <button
                     key={opt.key}
@@ -1455,6 +1497,145 @@ export function WeightTrackingSection({
                   </div>
                 </div>
               </div>
+
+              {modalRoundTab === 'baseline' && (
+                <div className="p-4 sm:p-5 rounded-2xl bg-[#fdf2f7] border border-[#f3c4da] space-y-4">
+                  <h4 className="text-base font-semibold text-[#831843] pb-2 border-b border-[#f3c4da]">
+                    บันทึกข้อมูลติดตาม (น้ำหนัก ธ.ค. และพฤติกรรมรอบแรก)
+                  </h4>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+                    <div>
+                      <label className="block text-xs font-medium text-[#831843] mb-1">
+                        น้ำหนัก ธค. (กก.) <span className="text-[#dc2626]">*</span>
+                      </label>
+                      <input
+                        type="number"
+                        step="any"
+                        autoFocus
+                        value={form.beforeweight}
+                        onChange={(e) => updateFormField('beforeweight', e.target.value)}
+                        placeholder="กรอกน้ำหนัก ธค."
+                        className={`${inputClass('beforeweight')} font-mono tabular-nums`}
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-medium text-[#831843] mb-1">
+                        bmi ธค. <span className="text-[#dc2626]">*</span>
+                      </label>
+                      <input
+                        type="number"
+                        step="any"
+                        value={form.beforebmi}
+                        onChange={(e) => updateFormField('beforebmi', e.target.value)}
+                        className={`${inputClass('beforebmi', true)} font-mono tabular-nums`}
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-medium text-[#831843] mb-1">
+                        คะแนนรอบแรก <span className="text-[#dc2626]">*</span>{' '}
+                        <span className="font-normal text-[#9d174d]">(อัตโนมัติ)</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={form.totalbev}
+                        readOnly
+                        aria-readonly="true"
+                        tabIndex={-1}
+                        title="ไม่อนุญาตให้แก้ไข (คำนวณอัตโนมัติจากข้อ f01-ex02)"
+                        placeholder="คำนวณอัตโนมัติ"
+                        className={`${inputClass('totalbev', true)} font-mono tabular-nums cursor-not-allowed select-none`}
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-medium text-[#831843] mb-1">
+                        ร้อยละพฤติกรรมรอบแรก <span className="text-[#dc2626]">*</span>{' '}
+                        <span className="font-normal text-[#9d174d]">(อัตโนมัติ)</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={form.perbev}
+                        readOnly
+                        aria-readonly="true"
+                        tabIndex={-1}
+                        title="ไม่อนุญาตให้แก้ไข (คำนวณอัตโนมัติจากคะแนนรอบแรก)"
+                        placeholder="คำนวณอัตโนมัติ"
+                        className={`${inputClass('perbev', true)} font-mono tabular-nums cursor-not-allowed select-none`}
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-medium text-[#831843] mb-1">
+                        สถานะ <span className="text-[#dc2626]">*</span>
+                      </label>
+                      <select
+                        value={form.status}
+                        onChange={(e) => updateFormField('status', e.target.value)}
+                        className={inputClass('status')}
+                      >
+                        {BMI_STATUS_OPTIONS.map((opt) => (
+                          <option key={opt} value={opt}>
+                            {opt}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="space-y-3 pt-1">
+                    {ROUND1_BEHAVIOR_QUESTIONS.map((q) => {
+                      const current = form[q.key];
+                      const score = scoreBehaviorValue(current, q.direction);
+                      const isMissing = missingKeys.has(q.key);
+                      return (
+                        <div
+                          key={q.key}
+                          className={`p-3 rounded-xl border ${
+                            isMissing
+                              ? 'border-[#dc2626] bg-[#fff5f5]'
+                              : 'border-[#f3c4da] bg-white'
+                          } space-y-2`}
+                        >
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                            <span className="text-sm font-medium text-[#1f2937]">
+                              {q.label}{' '}
+                              <span className="text-xs text-[#9d174d] font-normal">
+                                คะแนน {q.scoresLabel}
+                              </span>{' '}
+                              <span className="text-[#dc2626]">*</span>
+                            </span>
+                            <span className="text-xs font-mono font-semibold text-[#be185d] tabular-nums shrink-0">
+                              คะแนนที่ได้: {score ?? '-'}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            {FREQUENCY_OPTIONS.map((opt) => {
+                              const active = current === opt;
+                              return (
+                                <button
+                                  key={opt}
+                                  type="button"
+                                  onClick={() => updateFormField(q.key, opt)}
+                                  className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap ${
+                                    active
+                                      ? 'bg-[#be185d] border-[#be185d] text-white'
+                                      : 'bg-[#fdf2f7] border-[#eebcd3] text-[#831843] hover:bg-[#fce7f3]'
+                                  }`}
+                                >
+                                  {opt}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {modalRoundTab === 'round1' && (
                 <div className="p-4 sm:p-5 rounded-2xl bg-[#fdf2f7] border border-[#f3c4da] space-y-4">
