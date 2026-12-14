@@ -53,16 +53,13 @@ const TRACKING_ROUND_OPTIONS: Array<{
   { key: 'round4', label: 'ติดตามครั้งที่ 4', shortLabel: 'ครั้งที่ 4' },
 ];
 
-const ROUND_REQUIRED_KEYS: Record<
-  Exclude<TrackingRoundMode, 'all'>,
-  Array<keyof TblBmi>
-> = {
-  round1: ['hn', 'fname', 'weight01', 'bmi01', 'status'],
-  round2: ['hn', 'fname', 'weight02', 'bmi02', 'status'],
-  round3: ['hn', 'fname', 'weight03', 'bmi03', 'status'],
+const ROUND_REQUIRED_KEYS: Record<TrackingRoundMode, Array<keyof TblBmi>> = {
+  all: ['hn', 'status'],
+  round1: ['hn', 'weight01', 'bmi01', 'status'],
+  round2: ['hn', 'weight02', 'bmi02', 'status'],
+  round3: ['hn', 'weight03', 'bmi03', 'status'],
   round4: [
     'hn',
-    'fname',
     'weight04',
     'bmi04',
     'sf01',
@@ -743,12 +740,9 @@ export function WeightTrackingSection({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    const requiredList =
-      modalRoundTab === 'all'
-        ? REQUIRED_FIELD_LABELS
-        : REQUIRED_FIELD_LABELS.filter((item) =>
-            ROUND_REQUIRED_KEYS[modalRoundTab].includes(item.key)
-          );
+    const requiredList = REQUIRED_FIELD_LABELS.filter((item) =>
+      ROUND_REQUIRED_KEYS[modalRoundTab].includes(item.key)
+    );
 
     const missing = requiredList.filter(
       ({ key }) => String(form[key] ?? '').trim() === ''
@@ -1320,7 +1314,7 @@ export function WeightTrackingSection({
         }
         subtitle={
           modalRoundTab === 'all'
-            ? 'กรุณากรอกข้อมูลให้ครบทุกช่อง ระบบคำนวณ BMI คะแนนพฤติกรรม และสรุปผลให้อัตโนมัติ'
+            ? 'กรอกข้อมูลที่ต้องการบันทึก (จำเป็นเฉพาะ HN) ระบบคำนวณ BMI คะแนนพฤติกรรม และสรุปผลให้อัตโนมัติ'
             : 'เลือกรอบการติดตามเพื่อบันทึกเฉพาะครั้งที่ต้องการ หรือสลับไปดูข้อมูลทั้งหมดได้'
         }
         maxWidthClass="max-w-5xl"
@@ -1814,7 +1808,7 @@ export function WeightTrackingSection({
 
               <div>
                 <label className="block text-xs font-medium text-[#831843] mb-1">
-                  คำนำหน้าชื่อ <span className="text-[#dc2626]">*</span>
+                  คำนำหน้าชื่อ
                 </label>
                 <input
                   type="text"
@@ -1827,7 +1821,7 @@ export function WeightTrackingSection({
 
               <div>
                 <label className="block text-xs font-medium text-[#831843] mb-1">
-                  ชื่อ <span className="text-[#dc2626]">*</span>
+                  ชื่อ
                 </label>
                 <input
                   type="text"
@@ -1840,7 +1834,7 @@ export function WeightTrackingSection({
 
               <div>
                 <label className="block text-xs font-medium text-[#831843] mb-1">
-                  นามสกุล <span className="text-[#dc2626]">*</span>
+                  นามสกุล
                 </label>
                 <input
                   type="text"
@@ -1853,7 +1847,7 @@ export function WeightTrackingSection({
 
               <div ref={posPickerRef} className="relative">
                 <label className="block text-xs font-medium text-[#831843] mb-1">
-                  ตำแหน่ง <span className="text-[#dc2626]">*</span>
+                  ตำแหน่ง
                 </label>
                 <div className="relative">
                   <input
@@ -1898,7 +1892,7 @@ export function WeightTrackingSection({
 
               <div ref={deptPickerRef} className="relative">
                 <label className="block text-xs font-medium text-[#831843] mb-1">
-                  หน่วยงาน <span className="text-[#dc2626]">*</span>
+                  หน่วยงาน
                 </label>
                 <div className="relative">
                   <input
@@ -1943,7 +1937,7 @@ export function WeightTrackingSection({
 
               <div>
                 <label className="block text-xs font-medium text-[#831843] mb-1">
-                  เบอร์ติดต่อ <span className="text-[#dc2626]">*</span>
+                  เบอร์ติดต่อ
                 </label>
                 <input
                   type="text"
@@ -1956,7 +1950,7 @@ export function WeightTrackingSection({
 
               <div>
                 <label className="block text-xs font-medium text-[#831843] mb-1">
-                  ทีม <span className="text-[#dc2626]">*</span>
+                  ทีม
                 </label>
                 <input
                   type="text"
@@ -1969,7 +1963,7 @@ export function WeightTrackingSection({
 
               <div>
                 <label className="block text-xs font-medium text-[#831843] mb-1">
-                  เพศ <span className="text-[#dc2626]">*</span>
+                  เพศ
                 </label>
                 <input
                   type="text"
@@ -1982,7 +1976,7 @@ export function WeightTrackingSection({
 
               <div>
                 <label className="block text-xs font-medium text-[#831843] mb-1">
-                  อายุ <span className="text-[#dc2626]">*</span>
+                  อายุ
                 </label>
                 <input
                   type="number"
@@ -1995,7 +1989,7 @@ export function WeightTrackingSection({
 
               <div>
                 <label className="block text-xs font-medium text-[#831843] mb-1">
-                  ส่วนสูง (ซม.) <span className="text-[#dc2626]">*</span>
+                  ส่วนสูง (ซม.)
                 </label>
                 <input
                   type="number"
@@ -2008,7 +2002,7 @@ export function WeightTrackingSection({
 
               <div>
                 <label className="block text-xs font-medium text-[#831843] mb-1">
-                  น้ำหนัก (กก.) <span className="text-[#dc2626]">*</span>
+                  น้ำหนัก (กก.)
                 </label>
                 <input
                   type="number"
@@ -2021,7 +2015,7 @@ export function WeightTrackingSection({
 
               <div>
                 <label className="block text-xs font-medium text-[#831843] mb-1">
-                  ดัชนีมวลกาย <span className="text-[#dc2626]">*</span>
+                  ดัชนีมวลกาย
                 </label>
                 <input
                   type="number"
@@ -2034,7 +2028,7 @@ export function WeightTrackingSection({
 
               <div>
                 <label className="block text-xs font-medium text-[#831843] mb-1">
-                  แปลผลดัชนีมวลกาย <span className="text-[#dc2626]">*</span>
+                  แปลผลดัชนีมวลกาย
                 </label>
                 <input
                   type="text"
@@ -2047,7 +2041,7 @@ export function WeightTrackingSection({
 
               <div>
                 <label className="block text-xs font-medium text-[#831843] mb-1">
-                  systolic <span className="text-[#dc2626]">*</span>
+                  systolic
                 </label>
                 <input
                   type="number"
@@ -2060,7 +2054,7 @@ export function WeightTrackingSection({
 
               <div>
                 <label className="block text-xs font-medium text-[#831843] mb-1">
-                  diastolic <span className="text-[#dc2626]">*</span>
+                  diastolic
                 </label>
                 <input
                   type="number"
@@ -2073,7 +2067,7 @@ export function WeightTrackingSection({
 
               <div>
                 <label className="block text-xs font-medium text-[#831843] mb-1">
-                  FBS <span className="text-[#dc2626]">*</span>
+                  FBS
                 </label>
                 <input
                   type="number"
@@ -2086,7 +2080,7 @@ export function WeightTrackingSection({
 
               <div>
                 <label className="block text-xs font-medium text-[#831843] mb-1">
-                  โรคเบาหวาน <span className="text-[#dc2626]">*</span>
+                  โรคเบาหวาน
                 </label>
                 <input
                   type="text"
@@ -2099,7 +2093,7 @@ export function WeightTrackingSection({
 
               <div>
                 <label className="block text-xs font-medium text-[#831843] mb-1">
-                  แปลผลความดัน <span className="text-[#dc2626]">*</span>
+                  แปลผลความดัน
                 </label>
                 <input
                   type="text"
@@ -2112,7 +2106,7 @@ export function WeightTrackingSection({
 
               <div>
                 <label className="block text-xs font-medium text-[#831843] mb-1">
-                  โรคความดันโลหิตสูง <span className="text-[#dc2626]">*</span>
+                  โรคความดันโลหิตสูง
                 </label>
                 <input
                   type="text"
@@ -2134,7 +2128,7 @@ export function WeightTrackingSection({
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
               <div>
                 <label className="block text-xs font-medium text-[#831843] mb-1">
-                  น้ำหนัก ธค. <span className="text-[#dc2626]">*</span>
+                  น้ำหนัก ธค.
                 </label>
                 <input
                   type="number"
@@ -2147,7 +2141,7 @@ export function WeightTrackingSection({
 
               <div>
                 <label className="block text-xs font-medium text-[#831843] mb-1">
-                  bmi ธค. <span className="text-[#dc2626]">*</span>
+                  bmi ธค.
                 </label>
                 <input
                   type="number"
@@ -2160,7 +2154,7 @@ export function WeightTrackingSection({
 
               <div>
                 <label className="block text-xs font-medium text-[#831843] mb-1">
-                  คะแนนรอบแรก <span className="text-[#dc2626]">*</span>{' '}
+                  คะแนนรอบแรก{' '}
                   <span className="font-normal text-[#9d174d]">(คำนวณอัตโนมัติ)</span>
                 </label>
                 <input
@@ -2177,7 +2171,7 @@ export function WeightTrackingSection({
 
               <div>
                 <label className="block text-xs font-medium text-[#831843] mb-1">
-                  ร้อยละพฤติกรรมรอบแรก <span className="text-[#dc2626]">*</span>{' '}
+                  ร้อยละพฤติกรรมรอบแรก{' '}
                   <span className="font-normal text-[#9d174d]">(คำนวณอัตโนมัติ)</span>
                 </label>
                 <input
@@ -2212,8 +2206,7 @@ export function WeightTrackingSection({
                         {q.label}{' '}
                         <span className="text-xs text-[#9d174d] font-normal">
                           คะแนน {q.scoresLabel}
-                        </span>{' '}
-                        <span className="text-[#dc2626]">*</span>
+                        </span>
                       </span>
                       <span className="text-xs font-mono font-semibold text-[#be185d] tabular-nums shrink-0">
                         คะแนนที่ได้: {score ?? '-'}
@@ -2252,7 +2245,7 @@ export function WeightTrackingSection({
               </h4>
               <div>
                 <label className="block text-xs font-medium text-[#831843] mb-1">
-                  น้ำหนัก(1) <span className="text-[#dc2626]">*</span>
+                  น้ำหนัก(1)
                 </label>
                 <input
                   type="number"
@@ -2264,7 +2257,7 @@ export function WeightTrackingSection({
               </div>
               <div>
                 <label className="block text-xs font-medium text-[#831843] mb-1">
-                  BMI(1) <span className="text-[#dc2626]">*</span>
+                  BMI(1)
                 </label>
                 <input
                   type="number"
@@ -2282,7 +2275,7 @@ export function WeightTrackingSection({
               </h4>
               <div>
                 <label className="block text-xs font-medium text-[#831843] mb-1">
-                  น้ำหนัก(2) <span className="text-[#dc2626]">*</span>
+                  น้ำหนัก(2)
                 </label>
                 <input
                   type="number"
@@ -2294,7 +2287,7 @@ export function WeightTrackingSection({
               </div>
               <div>
                 <label className="block text-xs font-medium text-[#831843] mb-1">
-                  BMI(2) <span className="text-[#dc2626]">*</span>
+                  BMI(2)
                 </label>
                 <input
                   type="number"
@@ -2312,7 +2305,7 @@ export function WeightTrackingSection({
               </h4>
               <div>
                 <label className="block text-xs font-medium text-[#831843] mb-1">
-                  น้ำหนัก(3) <span className="text-[#dc2626]">*</span>
+                  น้ำหนัก(3)
                 </label>
                 <input
                   type="number"
@@ -2324,7 +2317,7 @@ export function WeightTrackingSection({
               </div>
               <div>
                 <label className="block text-xs font-medium text-[#831843] mb-1">
-                  BMI(3) <span className="text-[#dc2626]">*</span>
+                  BMI(3)
                 </label>
                 <input
                   type="number"
@@ -2346,7 +2339,7 @@ export function WeightTrackingSection({
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
               <div>
                 <label className="block text-xs font-medium text-[#831843] mb-1">
-                  น้ำหนัก(4) <span className="text-[#dc2626]">*</span>
+                  น้ำหนัก(4)
                 </label>
                 <input
                   type="number"
@@ -2359,7 +2352,7 @@ export function WeightTrackingSection({
 
               <div>
                 <label className="block text-xs font-medium text-[#831843] mb-1">
-                  BMI(4) <span className="text-[#dc2626]">*</span>
+                  BMI(4)
                 </label>
                 <input
                   type="number"
@@ -2372,7 +2365,7 @@ export function WeightTrackingSection({
 
               <div>
                 <label className="block text-xs font-medium text-[#831843] mb-1">
-                  คะแนนรอบสุดท้าย <span className="text-[#dc2626]">*</span>
+                  คะแนนรอบสุดท้าย
                 </label>
                 <input
                   type="number"
@@ -2385,7 +2378,7 @@ export function WeightTrackingSection({
 
               <div>
                 <label className="block text-xs font-medium text-[#831843] mb-1">
-                  ร้อยละพฤติกรรมรอบสุดท้าย <span className="text-[#dc2626]">*</span>
+                  ร้อยละพฤติกรรมรอบสุดท้าย
                 </label>
                 <input
                   type="number"
@@ -2416,8 +2409,7 @@ export function WeightTrackingSection({
                         {q.label}{' '}
                         <span className="text-xs text-[#9d174d] font-normal">
                           คะแนน {q.scoresLabel}
-                        </span>{' '}
-                        <span className="text-[#dc2626]">*</span>
+                        </span>
                       </span>
                       <span className="text-xs font-mono font-semibold text-[#be185d] tabular-nums shrink-0">
                         คะแนนที่ได้: {score ?? '-'}
@@ -2450,8 +2442,7 @@ export function WeightTrackingSection({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 pt-2 border-t border-[#f3c4da]">
               <div>
                 <label className="block text-xs font-medium text-[#831843] mb-1">
-                  สรุปผลรอบแรก (น้ำหนัก(2) - น้ำหนัก ธค.){' '}
-                  <span className="text-[#dc2626]">*</span>
+                  สรุปผลรอบแรก (น้ำหนัก(2) - น้ำหนัก ธค.)
                 </label>
                 <input
                   type="number"
@@ -2464,8 +2455,7 @@ export function WeightTrackingSection({
 
               <div>
                 <label className="block text-xs font-medium text-[#831843] mb-1">
-                  สรุปผลรอบสุดท้าย (น้ำหนัก(4) - น้ำหนัก ธค.){' '}
-                  <span className="text-[#dc2626]">*</span>
+                  สรุปผลรอบสุดท้าย (น้ำหนัก(4) - น้ำหนัก ธค.)
                 </label>
                 <input
                   type="number"
