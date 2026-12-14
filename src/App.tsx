@@ -17,6 +17,9 @@ import {
   UserCheck,
   Briefcase,
   Building2,
+  Scale,
+  ClipboardList,
+  PieChart,
 } from 'lucide-react';
 import { supabase } from './lib/supabase';
 import { MeetingsSection } from './components/MeetingsSection';
@@ -25,6 +28,9 @@ import { ExerciseLogSection } from './components/ExerciseLogSection';
 import { CaloriesSection } from './components/CaloriesSection';
 import { PositionSection } from './components/PositionSection';
 import { DeptSection } from './components/DeptSection';
+import { WeightTrackingSection } from './components/WeightTrackingSection';
+import { WeightFollowUpReport } from './components/WeightFollowUpReport';
+import { BmiSummaryReport } from './components/BmiSummaryReport';
 import { ImportSection } from './components/ImportSection';
 import { ChronicFollowUpReport } from './components/ChronicFollowUpReport';
 import { FollowUpFormSection } from './components/FollowUpFormSection';
@@ -57,12 +63,15 @@ interface TableCounts {
   tblCal: number | null;
   tblposition?: number | null;
   tbldept?: number | null;
+  tblbmi?: number | null;
   followDm?: number | null;
   followHt?: number | null;
   followResult?: number | null;
   reportDm?: number | null;
   reportHt?: number | null;
   reportFollowSummary?: number | null;
+  reportWeightFollow?: number | null;
+  reportBmiSummary?: number | null;
   import?: number | null;
 }
 
@@ -89,6 +98,12 @@ const NAV_GROUPS: Array<{
         label: 'ติดตามความดัน',
         tableHint: 'tblfollow (ht="y")',
         icon: ClipboardCheck,
+      },
+      {
+        id: 'tblbmi',
+        label: 'ติดตามน้ำหนัก',
+        tableHint: 'tblbmi',
+        icon: Scale,
       },
       {
         id: 'tblnoteex',
@@ -124,6 +139,18 @@ const NAV_GROUPS: Array<{
         label: 'รายงานติดตามนัดความดัน',
         tableHint: 'ht = "y"',
         icon: HeartPulse,
+      },
+      {
+        id: 'reportWeightFollow',
+        label: 'รายงานผลติดตาม',
+        tableHint: 'tblbmi (รายทีม)',
+        icon: ClipboardList,
+      },
+      {
+        id: 'reportBmiSummary',
+        label: 'รายงานผลติดตามBMI',
+        tableHint: 'tblbmi (สรุปผล)',
+        icon: PieChart,
       },
     ],
   },
@@ -176,7 +203,7 @@ export default function App() {
   const [authUser, setAuthUser] = useState<AuthStaffUser | null>(() => readSavedAuthUser());
   const [activeSection, setActiveSection] = useState<ActiveSection>('followDm');
   const [sqlModalOpen, setSqlModalOpen] = useState(false);
-  const [sqlModalTab, setSqlModalTab] = useState<SqlScriptTab>('tblposition');
+  const [sqlModalTab, setSqlModalTab] = useState<SqlScriptTab>('tblbmi');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [counts, setCounts] = useState<TableCounts>({
     tblMeete: null,
@@ -185,7 +212,7 @@ export default function App() {
     tblCal: null,
   });
 
-  const openSqlSetup = useCallback((tab: SqlScriptTab = 'tblposition') => {
+  const openSqlSetup = useCallback((tab: SqlScriptTab = 'tblbmi') => {
     setSqlModalTab(tab);
     setSqlModalOpen(true);
   }, []);
@@ -213,13 +240,14 @@ export default function App() {
     if (!authUser) return;
     let active = true;
     async function loadSummaryCounts() {
-      const [meetRes, patRes, noteRes, calRes, posResPrimary, deptRes] = await Promise.all([
+      const [meetRes, patRes, noteRes, calRes, posResPrimary, deptRes, bmiRes] = await Promise.all([
         supabase.from('tblMeet').select('idappoint', { count: 'exact', head: true }),
         supabase.from('tblpat').select('hn', { count: 'exact', head: true }),
         supabase.from('tblnoteex').select('idexp', { count: 'exact', head: true }),
         supabase.from('tblCal').select('exercise', { count: 'exact', head: true }),
         supabase.from('tblposition').select('position', { count: 'exact', head: true }),
         supabase.from('tbldept').select('dept', { count: 'exact', head: true }),
+        supabase.from('tblbmi').select('hn', { count: 'exact', head: true }),
       ]);
       let posRes = posResPrimary;
       if (posRes.error) {
@@ -236,6 +264,7 @@ export default function App() {
         tblCal: calRes.error ? null : (calRes.count ?? 0),
         tblposition: posRes.error ? null : (posRes.count ?? 0),
         tbldept: deptRes.error ? null : (deptRes.count ?? 0),
+        tblbmi: bmiRes.error ? null : (bmiRes.count ?? 0),
       });
     }
     loadSummaryCounts();
@@ -257,6 +286,7 @@ export default function App() {
   const handleCalCount = useCallback((c: number) => handleCountChange('tblCal', c), [handleCountChange]);
   const handlePositionCount = useCallback((c: number) => handleCountChange('tblposition', c), [handleCountChange]);
   const handleDeptCount = useCallback((c: number) => handleCountChange('tbldept', c), [handleCountChange]);
+  const handleBmiCount = useCallback((c: number) => handleCountChange('tblbmi', c), [handleCountChange]);
 
   const refreshMeetCount = useCallback(async () => {
     const meetRes = await supabase
@@ -300,6 +330,15 @@ export default function App() {
     }
   }, [handleDeptCount]);
 
+  const refreshBmiCount = useCallback(async () => {
+    const res = await supabase
+      .from('tblbmi')
+      .select('hn', { count: 'exact', head: true });
+    if (!res.error) {
+      handleBmiCount(res.count ?? 0);
+    }
+  }, [handleBmiCount]);
+
   const currentNav = NAV_ITEMS.find((item) => item.id === activeSection)!;
   const currentGroup = NAV_GROUPS.find((group) =>
     group.items.some((item) => item.id === activeSection)
@@ -339,6 +378,10 @@ export default function App() {
               {group.items.map((item) => {
                 const Icon = item.icon;
                 const isActive = activeSection === item.id;
+                const isPinkItem =
+                  item.id === 'tblbmi' ||
+                  item.id === 'reportWeightFollow' ||
+                  item.id === 'reportBmiSummary';
                 return (
                   <button
                     key={item.id}
@@ -346,7 +389,9 @@ export default function App() {
                     onClick={() => setActiveSection(item.id)}
                     className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left ${
                       isActive
-                        ? 'bg-[#1b6b4a] text-white'
+                        ? isPinkItem
+                          ? 'bg-[#be185d] text-white'
+                          : 'bg-[#1b6b4a] text-white'
                         : 'text-[#244a38] hover:bg-[#dfeee4]'
                     }`}
                   >
@@ -357,7 +402,11 @@ export default function App() {
                     {counts[item.id] !== undefined && counts[item.id] !== null && (
                       <span
                         className={`text-xs font-mono tabular-nums shrink-0 ${
-                          isActive ? 'text-[#d6efe0]' : 'text-[#5b7f6d]'
+                          isActive
+                            ? isPinkItem
+                              ? 'text-[#fce7f3]'
+                              : 'text-[#d6efe0]'
+                            : 'text-[#5b7f6d]'
                         }`}
                       >
                         {counts[item.id]!.toLocaleString()}
@@ -544,6 +593,12 @@ export default function App() {
               onOpenSqlSetup={() => openSqlSetup('follow')}
             />
           )}
+          {activeSection === 'tblbmi' && (
+            <WeightTrackingSection
+              onOpenSqlSetup={() => openSqlSetup('tblbmi')}
+              onCountChange={handleBmiCount}
+            />
+          )}
           {activeSection === 'followResult' && (
             <FollowResultSection
               onOpenSqlSetup={() => openSqlSetup('follow')}
@@ -558,16 +613,24 @@ export default function App() {
           {activeSection === 'reportFollowSummary' && (
             <FollowUpSummaryReport />
           )}
+          {activeSection === 'reportWeightFollow' && (
+            <WeightFollowUpReport onOpenSqlSetup={() => openSqlSetup('tblbmi')} />
+          )}
+          {activeSection === 'reportBmiSummary' && (
+            <BmiSummaryReport onOpenSqlSetup={() => openSqlSetup('tblbmi')} />
+          )}
           {activeSection === 'import' && (
             <ImportSection
               onImportMeetSuccess={refreshMeetCount}
               onImportPatSuccess={refreshPatCount}
               onImportPositionSuccess={refreshPositionCount}
               onImportDeptSuccess={refreshDeptCount}
+              onImportBmiSuccess={refreshBmiCount}
               onGoToMeetings={() => setActiveSection('tblMeete')}
               onGoToStaff={() => setActiveSection('tblpat')}
               onGoToPosition={() => setActiveSection('tblposition')}
               onGoToDept={() => setActiveSection('tbldept')}
+              onGoToBmi={() => setActiveSection('tblbmi')}
               patCount={counts.tblpat}
             />
           )}

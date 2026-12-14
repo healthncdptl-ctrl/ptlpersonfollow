@@ -14,24 +14,36 @@ import {
   Users,
   Briefcase,
   Building2,
+  Scale,
 } from 'lucide-react';
 import { supabase, parseSupabaseError } from '../lib/supabase';
 import { showSaveErrorAlert, showSaveSuccessAlert } from '../lib/alerts';
-import type { TblDept, TblMeet, TblPat, TblPosition } from '../types/database';
+import {
+  computeBehaviorTotals,
+  computeBmi,
+  FINAL_BEHAVIOR_QUESTIONS,
+  interpretAsianBmi,
+  interpretBloodPressure,
+  normalizeFrequencyOption,
+  ROUND1_BEHAVIOR_QUESTIONS,
+} from '../lib/bmiUtils';
+import type { TblBmi, TblDept, TblMeet, TblPat, TblPosition } from '../types/database';
 
 interface ImportSectionProps {
   onImportMeetSuccess?: () => void;
   onImportPatSuccess?: () => void;
   onImportPositionSuccess?: () => void;
   onImportDeptSuccess?: () => void;
+  onImportBmiSuccess?: () => void;
   onGoToMeetings?: () => void;
   onGoToStaff?: () => void;
   onGoToPosition?: () => void;
   onGoToDept?: () => void;
+  onGoToBmi?: () => void;
   patCount?: number | null;
 }
 
-type ImportTarget = 'tblMeet' | 'tblpat' | 'tblposition' | 'tbldept';
+type ImportTarget = 'tblMeet' | 'tblpat' | 'tblposition' | 'tbldept' | 'tblbmi';
 type ImportSourceTab = 'file' | 'paste';
 type ImportMode = 'upsert' | 'insert';
 
@@ -75,6 +87,60 @@ const POSITION_HEADER_ALIASES: Record<keyof TblPosition, string[]> = {
 const DEPT_HEADER_ALIASES: Record<keyof TblDept, string[]> = {
   dept: ['dept', 'department', 'deptname', 'หน่วยงาน', 'ชื่อหน่วยงาน', 'แผนก'],
   status: ['status', 'สถานะ', 'การจำหน่าย'],
+};
+
+const BMI_HEADER_ALIASES: Record<keyof TblBmi, string[]> = {
+  hn: ['hn', 'pt_hn', 'patient_hn'],
+  title: ['title', 'คำนำหน้า', 'คำนำหน้าชื่อ'],
+  fname: ['fname', 'firstname', 'first_name', 'ชื่อ'],
+  lname: ['lname', 'lastname', 'last_name', 'นามสกุล'],
+  position: ['position', 'pos', 'ตำแหน่ง'],
+  dept: ['dept', 'department', 'หน่วยงาน', 'แผนก'],
+  mobile: ['mobile', 'tel', 'phone', 'เบอร์ติดต่อ', 'เบอร์โทร', 'โทรศัพท์'],
+  team: ['team', 'ทีม'],
+  sex: ['sex', 'gender', 'เพศ'],
+  age: ['age', 'อายุ'],
+  hight: ['hight', 'height', 'ส่วนสูง'],
+  weight: ['weight', 'น้ำหนัก'],
+  bmi: ['bmi', 'ดัชนีมวลกาย'],
+  rebmi: ['rebmi', 're_bmi', 'แปลผลดัชนีมวลกาย', 'แปลผลbmi'],
+  systolic: ['systolic', 'sys', 'sbp'],
+  diastolic: ['diastolic', 'dia', 'dbp'],
+  fbs: ['fbs'],
+  dm: ['dm', 'โรคเบาหวาน', 'เบาหวาน'],
+  rebp: ['rebp', 're_bp', 'แปลผลความดัน'],
+  ht: ['ht', 'โรคความดันโลหิตสูง', 'ความดันโลหิตสูง'],
+  beforeweight: ['beforeweight', 'before_weight', 'น้ำหนักธค', 'น้ำหนักธค.'],
+  beforebmi: ['beforebmi', 'before_bmi', 'bmiธค', 'bmiธค.'],
+  f01: ['f01'],
+  f02: ['f02'],
+  f03: ['f03'],
+  f04: ['f04'],
+  f05: ['f05'],
+  ex01: ['ex01'],
+  ex02: ['ex02'],
+  totalbev: ['totalbev', 'total_bev', 'คะแนนรอบแรก'],
+  perbev: ['perbev', 'per_bev', 'ร้อยละพฤติกรรมรอบแรก'],
+  weight01: ['weight01', 'weight1', 'น้ำหนัก(1)', 'น้ำหนัก1'],
+  bmi01: ['bmi01', 'bmi1', 'bmi(1)'],
+  weight02: ['weight02', 'weight2', 'น้ำหนัก(2)', 'น้ำหนัก2'],
+  bmi02: ['bmi02', 'bmi2', 'bmi(2)'],
+  weight03: ['weight03', 'weight3', 'น้ำหนัก(3)', 'น้ำหนัก3'],
+  bmi03: ['bmi03', 'bmi3', 'bmi(3)'],
+  weight04: ['weight04', 'weight4', 'น้ำหนัก(4)', 'น้ำหนัก4'],
+  bmi04: ['bmi04', 'bmi4', 'bmi(4)'],
+  sf01: ['sf01'],
+  sf02: ['sf02'],
+  sf03: ['sf03'],
+  sf04: ['sf04'],
+  sf05: ['sf05'],
+  sex01: ['sex01'],
+  sex02: ['sex02'],
+  totalfi: ['totalfi', 'total_fi', 'คะแนนรอบสุดท้าย'],
+  perfi: ['perfi', 'per_fi', 'ร้อยละพฤติกรรมรอบสุดท้าย'],
+  resultst: ['resultst', 'result_st', 'สรุปผลรอบแรก'],
+  resultfinish: ['resultfinish', 'result_finish', 'สรุปผลรอบสุดท้าย'],
+  status: ['status', 'สถานะ'],
 };
 
 function isMissingTableError(error: unknown): boolean {
@@ -268,6 +334,160 @@ function mapRawRowToTblDept(rawRow: Record<string, unknown>): TblDept | null {
   };
 }
 
+function mapRawRowToTblBmi(rawRow: Record<string, unknown>): TblBmi | null {
+  const mapped: Partial<Record<keyof TblBmi, unknown>> = {};
+  for (const [key, value] of Object.entries(rawRow)) {
+    const field = findFieldForHeader(key, BMI_HEADER_ALIASES);
+    if (field) mapped[field] = value;
+  }
+
+  const rawHn = toStrOrNull(mapped.hn);
+  if (!rawHn) return null;
+  const hn: number | string = /^\d+$/.test(rawHn) ? Number(rawHn) : rawHn;
+
+  const hight = toNumOrNull(mapped.hight);
+  const weight = toNumOrNull(mapped.weight);
+  const bmi = toNumOrNull(mapped.bmi) ?? computeBmi(weight, hight);
+  const rebmi = toStrOrNull(mapped.rebmi) || (bmi !== null ? interpretAsianBmi(bmi) : null);
+
+  const systolic = toNumOrNull(mapped.systolic);
+  const diastolic = toNumOrNull(mapped.diastolic);
+  const rebp =
+    toStrOrNull(mapped.rebp) ||
+    (systolic !== null && diastolic !== null
+      ? interpretBloodPressure(systolic, diastolic)
+      : null);
+
+  const beforeweight = toNumOrNull(mapped.beforeweight);
+  const beforebmi = toNumOrNull(mapped.beforebmi) ?? computeBmi(beforeweight, hight);
+
+  const weight01 = toNumOrNull(mapped.weight01);
+  const bmi01 = toNumOrNull(mapped.bmi01) ?? computeBmi(weight01, hight);
+  const weight02 = toNumOrNull(mapped.weight02);
+  const bmi02 = toNumOrNull(mapped.bmi02) ?? computeBmi(weight02, hight);
+  const weight03 = toNumOrNull(mapped.weight03);
+  const bmi03 = toNumOrNull(mapped.bmi03) ?? computeBmi(weight03, hight);
+  const weight04 = toNumOrNull(mapped.weight04);
+  const bmi04 = toNumOrNull(mapped.bmi04) ?? computeBmi(weight04, hight);
+
+  const normOpt = (v: unknown): string | null => {
+    const s = toStrOrNull(v);
+    return s ? normalizeFrequencyOption(s) : null;
+  };
+
+  const f01 = normOpt(mapped.f01);
+  const f02 = normOpt(mapped.f02);
+  const f03 = normOpt(mapped.f03);
+  const f04 = normOpt(mapped.f04);
+  const f05 = normOpt(mapped.f05);
+  const ex01 = normOpt(mapped.ex01);
+  const ex02 = normOpt(mapped.ex02);
+
+  const r1Totals = computeBehaviorTotals(
+    {
+      f01: f01 || '',
+      f02: f02 || '',
+      f03: f03 || '',
+      f04: f04 || '',
+      f05: f05 || '',
+      ex01: ex01 || '',
+      ex02: ex02 || '',
+    },
+    ROUND1_BEHAVIOR_QUESTIONS
+  );
+  const totalbev = toNumOrNull(mapped.totalbev) ?? r1Totals.total;
+  const perbev = toNumOrNull(mapped.perbev) ?? r1Totals.percent;
+
+  const sf01 = normOpt(mapped.sf01);
+  const sf02 = normOpt(mapped.sf02);
+  const sf03 = normOpt(mapped.sf03);
+  const sf04 = normOpt(mapped.sf04);
+  const sf05 = normOpt(mapped.sf05);
+  const sex01 = normOpt(mapped.sex01);
+  const sex02 = normOpt(mapped.sex02);
+
+  const rfTotals = computeBehaviorTotals(
+    {
+      sf01: sf01 || '',
+      sf02: sf02 || '',
+      sf03: sf03 || '',
+      sf04: sf04 || '',
+      sf05: sf05 || '',
+      sex01: sex01 || '',
+      sex02: sex02 || '',
+    },
+    FINAL_BEHAVIOR_QUESTIONS
+  );
+  const totalfi = toNumOrNull(mapped.totalfi) ?? rfTotals.total;
+  const perfi = toNumOrNull(mapped.perfi) ?? rfTotals.percent;
+
+  const resultst =
+    toNumOrNull(mapped.resultst) ??
+    (weight02 !== null && beforeweight !== null
+      ? Number((weight02 - beforeweight).toFixed(2))
+      : null);
+
+  const resultfinish =
+    toNumOrNull(mapped.resultfinish) ??
+    (weight04 !== null && beforeweight !== null
+      ? Number((weight04 - beforeweight).toFixed(2))
+      : null);
+
+  return {
+    hn,
+    title: toStrOrNull(mapped.title),
+    fname: toStrOrNull(mapped.fname),
+    lname: toStrOrNull(mapped.lname),
+    position: toStrOrNull(mapped.position),
+    dept: toStrOrNull(mapped.dept),
+    mobile: toStrOrNull(mapped.mobile),
+    team: toStrOrNull(mapped.team),
+    sex: toStrOrNull(mapped.sex),
+    age: toNumOrNull(mapped.age),
+    hight,
+    weight,
+    bmi,
+    rebmi: rebmi || null,
+    systolic,
+    diastolic,
+    fbs: toNumOrNull(mapped.fbs),
+    dm: toStrOrNull(mapped.dm),
+    rebp: rebp || null,
+    ht: toStrOrNull(mapped.ht),
+    beforeweight,
+    beforebmi,
+    f01,
+    f02,
+    f03,
+    f04,
+    f05,
+    ex01,
+    ex02,
+    totalbev,
+    perbev,
+    weight01,
+    bmi01,
+    weight02,
+    bmi02,
+    weight03,
+    bmi03,
+    weight04,
+    bmi04,
+    sf01,
+    sf02,
+    sf03,
+    sf04,
+    sf05,
+    sex01,
+    sex02,
+    totalfi,
+    perfi,
+    resultst,
+    resultfinish,
+    status: toStrOrNull(mapped.status) || 'ปกติ',
+  };
+}
+
 function decodeTextBuffer(buffer: ArrayBuffer): string {
   const utf8 = new TextDecoder('utf-8').decode(buffer);
   if (utf8.includes('\uFFFD')) {
@@ -285,10 +505,12 @@ export function ImportSection({
   onImportPatSuccess,
   onImportPositionSuccess,
   onImportDeptSuccess,
+  onImportBmiSuccess,
   onGoToMeetings,
   onGoToStaff,
   onGoToPosition,
   onGoToDept,
+  onGoToBmi,
   patCount,
 }: ImportSectionProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -302,6 +524,7 @@ export function ImportSection({
   const [parsedPatRows, setParsedPatRows] = useState<TblPat[]>([]);
   const [parsedPositionRows, setParsedPositionRows] = useState<TblPosition[]>([]);
   const [parsedDeptRows, setParsedDeptRows] = useState<TblDept[]>([]);
+  const [parsedBmiRows, setParsedBmiRows] = useState<TblBmi[]>([]);
   const [parseError, setParseError] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [lastImportedCount, setLastImportedCount] = useState<number | null>(null);
@@ -314,13 +537,16 @@ export function ImportSection({
         ? parsedPatRows.length
         : target === 'tblposition'
           ? parsedPositionRows.length
-          : parsedDeptRows.length;
+          : target === 'tbldept'
+            ? parsedDeptRows.length
+            : parsedBmiRows.length;
 
   const resetParsedState = () => {
     setParsedMeetRows([]);
     setParsedPatRows([]);
     setParsedPositionRows([]);
     setParsedDeptRows([]);
+    setParsedBmiRows([]);
     setFileName('');
     setParseError(null);
     setLastImportedCount(null);
@@ -345,6 +571,7 @@ export function ImportSection({
       setParsedPatRows([]);
       setParsedPositionRows([]);
       setParsedDeptRows([]);
+      setParsedBmiRows([]);
       return;
     }
 
@@ -354,6 +581,7 @@ export function ImportSection({
       setParsedPatRows([]);
       setParsedPositionRows([]);
       setParsedDeptRows([]);
+      setParsedBmiRows([]);
     } else if (target === 'tblpat') {
       const mapped = nonEmpty
         .map((row) => mapRawRowToTblPat(row))
@@ -367,6 +595,7 @@ export function ImportSection({
       setParsedMeetRows([]);
       setParsedPositionRows([]);
       setParsedDeptRows([]);
+      setParsedBmiRows([]);
     } else if (target === 'tblposition') {
       const dedupMap = new Map<string, TblPosition>();
       for (const row of nonEmpty) {
@@ -383,7 +612,8 @@ export function ImportSection({
       setParsedMeetRows([]);
       setParsedPatRows([]);
       setParsedDeptRows([]);
-    } else {
+      setParsedBmiRows([]);
+    } else if (target === 'tbldept') {
       const dedupMap = new Map<string, TblDept>();
       for (const row of nonEmpty) {
         const mapped = mapRawRowToTblDept(row);
@@ -399,6 +629,24 @@ export function ImportSection({
       setParsedMeetRows([]);
       setParsedPatRows([]);
       setParsedPositionRows([]);
+      setParsedBmiRows([]);
+    } else {
+      const dedupMap = new Map<string, TblBmi>();
+      for (const row of nonEmpty) {
+        const mapped = mapRawRowToTblBmi(row);
+        if (mapped) dedupMap.set(String(mapped.hn), mapped);
+      }
+      const mapped = Array.from(dedupMap.values());
+      if (mapped.length === 0) {
+        setParseError('ไม่พบรหัส HN ที่ถูกต้องในไฟล์ tblbmi.xlsx กรุณาตรวจสอบคอลัมน์ hn');
+        setParsedBmiRows([]);
+        return;
+      }
+      setParsedBmiRows(mapped);
+      setParsedMeetRows([]);
+      setParsedPatRows([]);
+      setParsedPositionRows([]);
+      setParsedDeptRows([]);
     }
 
     setFileName(sourceLabel);
@@ -460,6 +708,7 @@ export function ImportSection({
       setParsedPatRows([]);
       setParsedPositionRows([]);
       setParsedDeptRows([]);
+      setParsedBmiRows([]);
     }
   };
 
@@ -502,6 +751,7 @@ export function ImportSection({
       setParsedPatRows([]);
       setParsedPositionRows([]);
       setParsedDeptRows([]);
+      setParsedBmiRows([]);
     }
   };
 
@@ -515,7 +765,10 @@ export function ImportSection({
             '693187,นาย พัสกร ทองพูล,อายุรกรรม,พยาบาลวิชาชีพ,0812345678,ชาย,35,,172,68,22.99,80,120,n,n,ไม่จำหน่าย\n'
           : target === 'tblposition'
             ? '\uFEFFposition\nพยาบาลวิชาชีพ\nนักวิชาการสาธารณสุข\nแพทย์\n'
-            : '\uFEFFdept,status\nอายุรกรรม,ใช้งาน\nเวชศาสตร์ครอบครัว,ใช้งาน\n';
+            : target === 'tbldept'
+              ? '\uFEFFdept,status\nอายุรกรรม,ใช้งาน\nเวชศาสตร์ครอบครัว,ใช้งาน\n'
+              : '\uFEFFhn,title,fname,lname,position,dept,mobile,team,sex,age,hight,weight,bmi,rebmi,systolic,diastolic,fbs,dm,rebp,ht,beforeweight,beforebmi,f01,f02,f03,f04,f05,ex01,ex02,totalbev,perbev,weight01,bmi01,weight02,bmi02,weight03,bmi03,weight04,bmi04,sf01,sf02,sf03,sf04,sf05,sex01,sex02,totalfi,perfi,resultst,resultfinish,status\n' +
+                '693187,นาย,พัสกร,ทองพูล,พยาบาลวิชาชีพ,อายุรกรรม,0812345678,ทีม A,ชาย,35,172,70,23.66,น้ำหนักเกิน,120,80,95,n,ปกติ,n,70,23.66,4-5วัน,3วัน,3วัน,3วัน,6-7วัน,4-5วัน,6-7วัน,27,77.14,69,23.32,68,22.99,67.5,22.82,67,22.65,6-7วัน,1-2วัน,1-2วัน,1-2วัน,6-7วัน,6-7วัน,6-7วัน,32,91.43,-2,-3,ปกติ\n';
 
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -526,7 +779,9 @@ export function ImportSection({
         ? 'position_template.csv'
         : target === 'tbldept'
           ? 'dept_template.csv'
-          : `${target}_template.csv`;
+          : target === 'tblbmi'
+            ? 'tblbmi_template.csv'
+            : `${target}_template.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -911,10 +1166,86 @@ export function ImportSection({
     }
   };
 
+  const handleImportBmi = async () => {
+    if (parsedBmiRows.length === 0) {
+      await showSaveErrorAlert(
+        'ยังไม่มีข้อมูล BMI สำหรับนำเข้า',
+        'กรุณาเลือกไฟล์ tblbmi.xlsx (.xlsx, .csv, .json) หรือวางข้อมูลก่อนกดปุ่มนำเข้าbmi'
+      );
+      return;
+    }
+
+    const confirm = await Swal.fire({
+      icon: 'question',
+      title: 'ยืนยันการนำเข้าbmi (tblbmi)',
+      text: `ต้องการนำเข้าข้อมูลจากไฟล์ tblbmi จำนวน ${parsedBmiRows.length.toLocaleString()} รายการ เข้าสู่ตาราง tblbmi บน Supabase ใช่หรือไม่?`,
+      showCancelButton: true,
+      confirmButtonText: 'นำเข้าbmi',
+      cancelButtonText: 'ยกเลิก',
+      confirmButtonColor: '#be185d',
+      cancelButtonColor: '#64748b',
+      reverseButtons: true,
+    });
+
+    if (!confirm.isConfirmed) return;
+
+    Swal.fire({
+      title: 'กำลังนำเข้าข้อมูล tblbmi...',
+      text: `กำลังเตรียมข้อมูล 0 / ${parsedBmiRows.length.toLocaleString()} รายการ`,
+      allowOutsideClick: false,
+      allowEscapeKey: false,
+      showConfirmButton: false,
+      didOpen: () => {
+        Swal.showLoading();
+      },
+    });
+
+    let importedTotal = 0;
+
+    try {
+      for (let i = 0; i < parsedBmiRows.length; i += BATCH_SIZE) {
+        const batch = parsedBmiRows.slice(i, i + BATCH_SIZE);
+
+        const query =
+          importMode === 'upsert'
+            ? supabase.from('tblbmi').upsert(batch, { onConflict: 'hn' })
+            : supabase.from('tblbmi').insert(batch);
+
+        const { error } = await query;
+        if (error) {
+          const parsedErr = parseSupabaseError(error);
+          await showSaveErrorAlert(
+            'นำเข้าbmi ไม่สำเร็จ',
+            `หยุดที่ชุดข้อมูลแถวที่ ${i + 1}-${Math.min(i + BATCH_SIZE, parsedBmiRows.length)}: ${parsedErr.message}`
+          );
+          return;
+        }
+
+        importedTotal += batch.length;
+        Swal.update({
+          text: `กำลังบันทึกเข้า tblbmi: ${importedTotal.toLocaleString()} / ${parsedBmiRows.length.toLocaleString()} รายการ`,
+        });
+      }
+
+      setLastImportedCount(importedTotal);
+      setLastImportedTarget('tblbmi');
+      onImportBmiSuccess?.();
+
+      await showSaveSuccessAlert(
+        'นำเข้าbmi สำเร็จ',
+        `นำเข้าข้อมูลเข้าตาราง tblbmi จำนวน ${importedTotal.toLocaleString()} รายการเรียบร้อยแล้ว`
+      );
+    } catch (err) {
+      const parsedErr = parseSupabaseError(err);
+      await showSaveErrorAlert('นำเข้าbmi ไม่สำเร็จ', parsedErr.message);
+    }
+  };
+
   const previewMeetRows = parsedMeetRows.slice(0, 100);
   const previewPatRows = parsedPatRows.slice(0, 100);
   const previewPositionRows = parsedPositionRows.slice(0, 100);
   const previewDeptRows = parsedDeptRows.slice(0, 100);
+  const previewBmiRows = parsedBmiRows.slice(0, 100);
 
   return (
     <section className="space-y-5">
@@ -929,7 +1260,9 @@ export function ImportSection({
                   ? 'นำเข้าข้อมูลบุคลากร (tblpat)'
                   : target === 'tblposition'
                     ? 'นำเข้าข้อมูลตำแหน่ง (tblposition)'
-                    : 'นำเข้าข้อมูลหน่วยงาน (tbldept)'}
+                    : target === 'tbldept'
+                      ? 'นำเข้าข้อมูลหน่วยงาน (tbldept)'
+                      : 'นำเข้าข้อมูลติดตามน้ำหนัก BMI (tblbmi)'}
             </h2>
             <p className="text-sm text-[#4e705f] mt-0.5">
               {target === 'tblMeet'
@@ -938,7 +1271,9 @@ export function ImportSection({
                   ? 'นำเข้าข้อมูลจากไฟล์ tblpat (.xlsx, .xls, .csv, .json) เข้าสู่ตาราง tblpat หรือจัดการลบข้อมูลตาราง tblpat'
                   : target === 'tblposition'
                     ? 'นำเข้าข้อมูลจากไฟล์ position.xlsx (.xlsx, .xls, .csv, .json) เข้าสู่ตาราง tblposition บน Supabase'
-                    : 'นำเข้าข้อมูลจากไฟล์ dept.xlsx (.xlsx, .xls, .csv, .json) เข้าสู่ตาราง tbldept บน Supabase'}
+                    : target === 'tbldept'
+                      ? 'นำเข้าข้อมูลจากไฟล์ dept.xlsx (.xlsx, .xls, .csv, .json) เข้าสู่ตาราง tbldept บน Supabase'
+                      : 'นำเข้าข้อมูลจากไฟล์ tblbmi.xlsx (.xlsx, .xls, .csv, .json) เข้าสู่ตาราง tblbmi บน Supabase'}
             </p>
           </div>
 
@@ -1009,6 +1344,18 @@ export function ImportSection({
                 <span>นำเข้าหน่วยงาน</span>
               </button>
             )}
+
+            {target === 'tblbmi' && (
+              <button
+                type="button"
+                onClick={handleImportBmi}
+                disabled={parsedBmiRows.length === 0}
+                className="inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold rounded-xl bg-[#be185d] text-white hover:bg-[#9d174d] disabled:opacity-45 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
+              >
+                <Upload className="w-4 h-4" />
+                <span>นำเข้าbmi</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -1062,6 +1409,18 @@ export function ImportSection({
             >
               <Building2 className="w-4 h-4" />
               <span>นำเข้าหน่วยงาน</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleTargetSwitch('tblbmi')}
+              className={`inline-flex items-center gap-2 px-3.5 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
+                target === 'tblbmi'
+                  ? 'bg-[#be185d] text-white shadow-xs'
+                  : 'text-[#831843] hover:text-[#9d174d]'
+              }`}
+            >
+              <Scale className="w-4 h-4" />
+              <span>นำเข้าbmi</span>
             </button>
           </div>
 
@@ -1163,7 +1522,9 @@ export function ImportSection({
                   ? 'position.xlsx'
                   : target === 'tbldept'
                     ? 'dept.xlsx'
-                    : target}{' '}
+                    : target === 'tblbmi'
+                      ? 'tblbmi.xlsx'
+                      : target}{' '}
                 มาวางที่นี่ หรือเลือกไฟล์จากเครื่อง
               </p>
               <p className="text-sm text-[#4e705f] mt-1">
@@ -1173,21 +1534,29 @@ export function ImportSection({
                     ? 'รองรับ .xlsx, .xls, .csv, .json ที่มีคอลัมน์ hn, fname, dept, position, mobile, sex, age, dis, hight, weight, bmi, diastolic, systolic, dm, ht, status'
                     : target === 'tblposition'
                       ? 'รองรับ .xlsx, .xls, .csv, .json ที่มีคอลัมน์ position (ตำแหน่ง)'
-                      : 'รองรับ .xlsx, .xls, .csv, .json ที่มีคอลัมน์ dept (หน่วยงาน) และ status (สถานะ: ใช้งาน / จำหน่าย)'}
+                      : target === 'tbldept'
+                        ? 'รองรับ .xlsx, .xls, .csv, .json ที่มีคอลัมน์ dept (หน่วยงาน) และ status (สถานะ: ใช้งาน / จำหน่าย)'
+                        : 'รองรับ .xlsx, .xls, .csv, .json จาก tblbmi.xlsx ที่มีคอลัมน์ hn, title, fname, lname, position, dept, team, beforeweight, weight01-04, f01-ex02, sf01-sex02, status ฯลฯ'}
               </p>
             </div>
             <div className="flex items-center justify-center gap-2.5 pt-1">
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="px-4 py-2 text-sm font-medium rounded-xl bg-[#1b6b4a] text-white hover:bg-[#145339] transition-colors"
+                className={`px-4 py-2 text-sm font-medium rounded-xl text-white transition-colors ${
+                  target === 'tblbmi'
+                    ? 'bg-[#be185d] hover:bg-[#9d174d]'
+                    : 'bg-[#1b6b4a] hover:bg-[#145339]'
+                }`}
               >
                 เลือกไฟล์{' '}
                 {target === 'tblposition'
                   ? 'position.xlsx'
                   : target === 'tbldept'
                     ? 'dept.xlsx'
-                    : target}
+                    : target === 'tblbmi'
+                      ? 'tblbmi.xlsx'
+                      : target}
               </button>
               {activeRowsCount > 0 && (
                 <button
@@ -1218,7 +1587,9 @@ export function ImportSection({
                   ? 'hn,fname,dept,position,mobile,sex,age,dis,hight,weight,bmi,diastolic,systolic,dm,ht,status\n693187,นาย พัสกร ทองพูล,อายุรกรรม,พยาบาล,0812345678,ชาย,35,,172,68,22.99,80,120,n,n,ไม่จำหน่าย'
                   : target === 'tblposition'
                     ? 'position\nพยาบาลวิชาชีพ\nนักวิชาการสาธารณสุข\nแพทย์'
-                    : 'dept,status\nอายุรกรรม,ใช้งาน\nเวชศาสตร์ครอบครัว,ใช้งาน'
+                    : target === 'tbldept'
+                      ? 'dept,status\nอายุรกรรม,ใช้งาน\nเวชศาสตร์ครอบครัว,ใช้งาน'
+                      : 'hn,title,fname,lname,position,dept,team,hight,weight,beforeweight,status\n693187,นาย,พัสกร,ทองพูล,พยาบาลวิชาชีพ,อายุรกรรม,ทีม A,172,70,70,ปกติ'
             }
             className="w-full p-3.5 text-xs font-mono rounded-xl border border-[#cde3d5] bg-[#f8fcfa] text-[#163024] focus:outline-none focus:ring-2 focus:ring-[#1b6b4a]/25 focus:border-[#1b6b4a]"
           />
@@ -1300,6 +1671,16 @@ export function ImportSection({
               className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium rounded-xl bg-[#1b6b4a] text-white hover:bg-[#145339] whitespace-nowrap shrink-0"
             >
               <span>ดูข้อมูลในเมนูหน่วยงาน</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          )}
+          {lastImportedTarget === 'tblbmi' && onGoToBmi && (
+            <button
+              type="button"
+              onClick={onGoToBmi}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium rounded-xl bg-[#be185d] text-white hover:bg-[#9d174d] whitespace-nowrap shrink-0"
+            >
+              <span>ดูข้อมูลในเมนูติดตามน้ำหนัก</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           )}
@@ -1577,6 +1958,91 @@ export function ImportSection({
                       >
                         {row.status || 'ใช้งาน'}
                       </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Preview Table: tblbmi */}
+      {target === 'tblbmi' && parsedBmiRows.length > 0 && (
+        <div className="bg-white border border-[#f3c4da] rounded-2xl overflow-hidden">
+          <div className="px-5 py-3.5 bg-[#fdf2f7] border-b border-[#f3c4da] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="text-sm text-[#831843]">
+              <span className="font-semibold">ตัวอย่างข้อมูล tblbmi พร้อมนำเข้า:</span>{' '}
+              <span className="text-[#9d174d]">{fileName}</span>
+            </div>
+            <div className="flex items-center gap-3">
+              <span className="text-xs font-mono text-[#be185d] font-semibold tabular-nums">
+                พร้อมนำเข้า {parsedBmiRows.length.toLocaleString()} รายการ
+                {parsedBmiRows.length > 100 ? ' (แสดง 100 แถวแรก)' : ''}
+              </span>
+              <button
+                type="button"
+                onClick={handleImportBmi}
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs sm:text-sm font-semibold rounded-xl bg-[#be185d] text-white hover:bg-[#9d174d] transition-colors whitespace-nowrap"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>นำเข้าbmi</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto max-h-[460px]">
+            <table className="w-full text-left border-collapse">
+              <thead className="sticky top-0 z-10">
+                <tr className="bg-[#fce7f3] border-b border-[#f3c4da] text-xs font-semibold text-[#831843]">
+                  <th className="py-3 px-4 whitespace-nowrap">#</th>
+                  <th className="py-3 px-4 whitespace-nowrap">HN</th>
+                  <th className="py-3 px-4 whitespace-nowrap">ชื่อ-นามสกุล</th>
+                  <th className="py-3 px-4 whitespace-nowrap">ตำแหน่ง</th>
+                  <th className="py-3 px-4 whitespace-nowrap">หน่วยงาน</th>
+                  <th className="py-3 px-4 whitespace-nowrap">ทีม</th>
+                  <th className="py-3 px-4 text-right whitespace-nowrap">ธ.ค. (นน./BMI)</th>
+                  <th className="py-3 px-4 text-right whitespace-nowrap">ครั้ง 1 / 2</th>
+                  <th className="py-3 px-4 text-right whitespace-nowrap">ครั้ง 3 / 4</th>
+                  <th className="py-3 px-4 text-right whitespace-nowrap">คะแนน (แรก/ท้าย)</th>
+                  <th className="py-3 px-4 whitespace-nowrap">สถานะ</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#fbe8f2] text-sm">
+                {previewBmiRows.map((row, idx) => (
+                  <tr key={`${row.hn}-${idx}`} className="hover:bg-[#fdf2f7]">
+                    <td className="py-2.5 px-4 font-mono text-xs text-[#9d174d] tabular-nums">
+                      {idx + 1}
+                    </td>
+                    <td className="py-2.5 px-4 font-mono text-xs text-[#831843] tabular-nums whitespace-nowrap">
+                      {row.hn}
+                    </td>
+                    <td className="py-2.5 px-4 font-medium text-[#1f2937] whitespace-nowrap">
+                      {[row.title, row.fname, row.lname].filter(Boolean).join(' ') || '-'}
+                    </td>
+                    <td className="py-2.5 px-4 text-[#4b5563] whitespace-nowrap">
+                      {row.position || '-'}
+                    </td>
+                    <td className="py-2.5 px-4 text-[#4b5563] whitespace-nowrap">
+                      {row.dept || '-'}
+                    </td>
+                    <td className="py-2.5 px-4 text-[#831843] whitespace-nowrap">
+                      {row.team || '-'}
+                    </td>
+                    <td className="py-2.5 px-4 text-right font-mono text-xs text-[#374151] tabular-nums whitespace-nowrap">
+                      {row.beforeweight ?? '-'} ({row.beforebmi ?? '-'})
+                    </td>
+                    <td className="py-2.5 px-4 text-right font-mono text-xs text-[#374151] tabular-nums whitespace-nowrap">
+                      {row.weight01 ?? '-'} / {row.weight02 ?? '-'}
+                    </td>
+                    <td className="py-2.5 px-4 text-right font-mono text-xs text-[#374151] tabular-nums whitespace-nowrap">
+                      {row.weight03 ?? '-'} / {row.weight04 ?? '-'}
+                    </td>
+                    <td className="py-2.5 px-4 text-right font-mono text-xs text-[#be185d] tabular-nums whitespace-nowrap">
+                      {row.totalbev ?? '-'} / {row.totalfi ?? '-'}
+                    </td>
+                    <td className="py-2.5 px-4 text-xs text-[#9d174d] whitespace-nowrap">
+                      {row.status || 'ปกติ'}
                     </td>
                   </tr>
                 ))}

@@ -69,6 +69,60 @@ export interface TblDept {
   status: string | null;
 }
 
+export interface TblBmi {
+  hn: number | string;
+  title: string | null;
+  fname: string | null;
+  lname: string | null;
+  position: string | null;
+  dept: string | null;
+  mobile: string | null;
+  team: string | null;
+  sex: string | null;
+  age: number | null;
+  hight: number | null;
+  weight: number | null;
+  bmi: number | null;
+  rebmi: string | null;
+  systolic: number | null;
+  diastolic: number | null;
+  fbs: number | null;
+  dm: string | null;
+  rebp: string | null;
+  ht: string | null;
+  beforeweight: number | null;
+  beforebmi: number | null;
+  f01: string | null;
+  f02: string | null;
+  f03: string | null;
+  f04: string | null;
+  f05: string | null;
+  ex01: string | null;
+  ex02: string | null;
+  totalbev: number | null;
+  perbev: number | null;
+  weight01: number | null;
+  bmi01: number | null;
+  weight02: number | null;
+  bmi02: number | null;
+  weight03: number | null;
+  bmi03: number | null;
+  weight04: number | null;
+  bmi04: number | null;
+  sf01: string | null;
+  sf02: string | null;
+  sf03: string | null;
+  sf04: string | null;
+  sf05: string | null;
+  sex01: string | null;
+  sex02: string | null;
+  totalfi: number | null;
+  perfi: number | null;
+  resultst: number | null;
+  resultfinish: number | null;
+  status: string | null;
+}
+
 export type ActiveSection =
   | 'tblMeete'
   | 'tblpat'
@@ -76,10 +130,13 @@ export type ActiveSection =
   | 'tblCal'
   | 'tblposition'
   | 'tbldept'
+  | 'tblbmi'
   | 'followDm'
   | 'followHt'
   | 'followResult'
   | 'reportDm'
   | 'reportHt'
   | 'reportFollowSummary'
+  | 'reportWeightFollow'
+  | 'reportBmiSummary'
   | 'import';

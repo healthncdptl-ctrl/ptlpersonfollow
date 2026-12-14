@@ -87,6 +87,96 @@ CREATE POLICY "tblposition_delete_policy" ON public.tblposition
   FOR DELETE TO anon, authenticated USING (true);
 `;
 
+export const SUPABASE_BMI_RLS_SQL = `-- ============================================================================
+-- สคริปต์เปิดสิทธิ์ Schema, ตาราง tblbmi (เพิ่ม ลบ แก้ไข ค้นหา)
+-- และตั้งค่า Row Level Security (RLS) Policy สำหรับตาราง tblbmi
+-- นำไปวางและกด Run ใน Supabase Dashboard -> SQL Editor
+-- ============================================================================
+
+-- 0. สร้างตาราง tblbmi (หากยังไม่มี)
+CREATE TABLE IF NOT EXISTS public.tblbmi (
+  hn bigint PRIMARY KEY,
+  title text,
+  fname text,
+  lname text,
+  position text,
+  dept text,
+  mobile text,
+  team text,
+  sex text,
+  age numeric,
+  hight numeric,
+  weight numeric,
+  bmi numeric,
+  rebmi text,
+  systolic numeric,
+  diastolic numeric,
+  fbs numeric,
+  dm text,
+  rebp text,
+  ht text,
+  beforeweight numeric,
+  beforebmi numeric,
+  f01 text,
+  f02 text,
+  f03 text,
+  f04 text,
+  f05 text,
+  ex01 text,
+  ex02 text,
+  totalbev numeric,
+  perbev numeric,
+  weight01 numeric,
+  bmi01 numeric,
+  weight02 numeric,
+  bmi02 numeric,
+  weight03 numeric,
+  bmi03 numeric,
+  weight04 numeric,
+  bmi04 numeric,
+  sf01 text,
+  sf02 text,
+  sf03 text,
+  sf04 text,
+  sf05 text,
+  sex01 text,
+  sex02 text,
+  totalfi numeric,
+  perfi numeric,
+  resultst numeric,
+  resultfinish numeric,
+  status text DEFAULT 'ปกติ'
+);
+
+-- 1. เปิดสิทธิ์เข้าถึง Schema public
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+
+-- 2. เปิดสิทธิ์เข้าถึงตาราง tblbmi (เพิ่ม ลบ แก้ไข ค้นหา)
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.tblbmi TO anon, authenticated;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;
+
+-- 3. เปิดใช้งาน Row Level Security (RLS) สำหรับตาราง tblbmi
+ALTER TABLE public.tblbmi ENABLE ROW LEVEL SECURITY;
+
+-- 4. ตั้งค่า Row Level Security (RLS) Policy สำหรับตาราง tblbmi
+DROP POLICY IF EXISTS "tblbmi_select_policy" ON public.tblbmi;
+DROP POLICY IF EXISTS "tblbmi_insert_policy" ON public.tblbmi;
+DROP POLICY IF EXISTS "tblbmi_update_policy" ON public.tblbmi;
+DROP POLICY IF EXISTS "tblbmi_delete_policy" ON public.tblbmi;
+
+CREATE POLICY "tblbmi_select_policy" ON public.tblbmi
+  FOR SELECT TO anon, authenticated USING (true);
+
+CREATE POLICY "tblbmi_insert_policy" ON public.tblbmi
+  FOR INSERT TO anon, authenticated WITH CHECK (true);
+
+CREATE POLICY "tblbmi_update_policy" ON public.tblbmi
+  FOR UPDATE TO anon, authenticated USING (true) WITH CHECK (true);
+
+CREATE POLICY "tblbmi_delete_policy" ON public.tblbmi
+  FOR DELETE TO anon, authenticated USING (true);
+`;
+
 export const SUPABASE_ORG_RLS_SQL = `-- ============================================================================
 -- สคริปต์สร้างตาราง เปิดสิทธิ์ Schema และตั้งค่า RLS Policy
 -- สำหรับตาราง tblposition (ตำแหน่ง) และ tbldept (หน่วยงาน)
@@ -161,6 +251,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.tblfollow TO anon, authenti
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.tblfollowresult TO anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.tblposition TO anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.tbldept TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.tblbmi TO anon, authenticated;
 
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;
 
@@ -173,6 +264,7 @@ ALTER TABLE public.tblfollow ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tblfollowresult ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tblposition ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tbldept ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.tblbmi ENABLE ROW LEVEL SECURITY;
 
 -- 4. RLS Policy: tblpat
 DROP POLICY IF EXISTS "tblpat_select_policy" ON public."tblpat";
@@ -292,5 +384,20 @@ CREATE POLICY "tbldept_insert_policy" ON public.tbldept
 CREATE POLICY "tbldept_update_policy" ON public.tbldept
   FOR UPDATE TO anon, authenticated USING (true) WITH CHECK (true);
 CREATE POLICY "tbldept_delete_policy" ON public.tbldept
+  FOR DELETE TO anon, authenticated USING (true);
+
+-- 12. RLS Policy: tblbmi
+DROP POLICY IF EXISTS "tblbmi_select_policy" ON public.tblbmi;
+DROP POLICY IF EXISTS "tblbmi_insert_policy" ON public.tblbmi;
+DROP POLICY IF EXISTS "tblbmi_update_policy" ON public.tblbmi;
+DROP POLICY IF EXISTS "tblbmi_delete_policy" ON public.tblbmi;
+
+CREATE POLICY "tblbmi_select_policy" ON public.tblbmi
+  FOR SELECT TO anon, authenticated USING (true);
+CREATE POLICY "tblbmi_insert_policy" ON public.tblbmi
+  FOR INSERT TO anon, authenticated WITH CHECK (true);
+CREATE POLICY "tblbmi_update_policy" ON public.tblbmi
+  FOR UPDATE TO anon, authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "tblbmi_delete_policy" ON public.tblbmi
   FOR DELETE TO anon, authenticated USING (true);
 `;
