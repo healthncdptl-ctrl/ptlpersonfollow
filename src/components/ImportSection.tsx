@@ -15,6 +15,7 @@ import {
   Briefcase,
   Building2,
   Scale,
+  RefreshCw,
 } from 'lucide-react';
 import { supabase, parseSupabaseError } from '../lib/supabase';
 import { showSaveErrorAlert, showSaveSuccessAlert } from '../lib/alerts';
@@ -43,9 +44,30 @@ interface ImportSectionProps {
   patCount?: number | null;
 }
 
-type ImportTarget = 'tblMeet' | 'tblpat' | 'tblposition' | 'tbldept' | 'tblbmi';
+type ImportTarget =
+  | 'tblMeet'
+  | 'tblpat'
+  | 'tblposition'
+  | 'tbldept'
+  | 'tblbmi'
+  | 'tblbmixUpdate';
 type ImportSourceTab = 'file' | 'paste';
 type ImportMode = 'upsert' | 'insert';
+
+interface TblBmiMixUpdateRow {
+  hn: number | string;
+  beforeweight: number | null;
+  beforebmi: number | null;
+  f01: string | null;
+  f02: string | null;
+  f03: string | null;
+  f04: string | null;
+  f05: string | null;
+  ex01: string | null;
+  ex02: string | null;
+  totalbev: number | null;
+  perbev: number | null;
+}
 
 const BATCH_SIZE = 100;
 
@@ -141,6 +163,21 @@ const BMI_HEADER_ALIASES: Record<keyof TblBmi, string[]> = {
   resultst: ['resultst', 'result_st', 'สรุปผลรอบแรก'],
   resultfinish: ['resultfinish', 'result_finish', 'สรุปผลรอบสุดท้าย'],
   status: ['status', 'สถานะ'],
+};
+
+const BMI_MIX_UPDATE_HEADER_ALIASES: Record<keyof TblBmiMixUpdateRow, string[]> = {
+  hn: BMI_HEADER_ALIASES.hn,
+  beforeweight: BMI_HEADER_ALIASES.beforeweight,
+  beforebmi: BMI_HEADER_ALIASES.beforebmi,
+  f01: BMI_HEADER_ALIASES.f01,
+  f02: BMI_HEADER_ALIASES.f02,
+  f03: BMI_HEADER_ALIASES.f03,
+  f04: BMI_HEADER_ALIASES.f04,
+  f05: BMI_HEADER_ALIASES.f05,
+  ex01: BMI_HEADER_ALIASES.ex01,
+  ex02: BMI_HEADER_ALIASES.ex02,
+  totalbev: BMI_HEADER_ALIASES.totalbev,
+  perbev: BMI_HEADER_ALIASES.perbev,
 };
 
 function isMissingTableError(error: unknown): boolean {
@@ -488,6 +525,64 @@ function mapRawRowToTblBmi(rawRow: Record<string, unknown>): TblBmi | null {
   };
 }
 
+function mapRawRowToTblBmiMixUpdate(rawRow: Record<string, unknown>): TblBmiMixUpdateRow | null {
+  const mapped: Partial<Record<keyof TblBmiMixUpdateRow, unknown>> = {};
+  for (const [key, value] of Object.entries(rawRow)) {
+    const field = findFieldForHeader(key, BMI_MIX_UPDATE_HEADER_ALIASES);
+    if (field) mapped[field] = value;
+  }
+
+  const rawHn = toStrOrNull(mapped.hn);
+  if (!rawHn) return null;
+  const hn: number | string = /^\d+$/.test(rawHn) ? Number(rawHn) : rawHn;
+
+  const normOpt = (v: unknown): string | null => {
+    const s = toStrOrNull(v);
+    return s ? normalizeFrequencyOption(s) : null;
+  };
+
+  const beforeweight = toNumOrNull(mapped.beforeweight);
+  const beforebmi = toNumOrNull(mapped.beforebmi);
+  const f01 = normOpt(mapped.f01);
+  const f02 = normOpt(mapped.f02);
+  const f03 = normOpt(mapped.f03);
+  const f04 = normOpt(mapped.f04);
+  const f05 = normOpt(mapped.f05);
+  const ex01 = normOpt(mapped.ex01);
+  const ex02 = normOpt(mapped.ex02);
+
+  const r1Totals = computeBehaviorTotals(
+    {
+      f01: f01 || '',
+      f02: f02 || '',
+      f03: f03 || '',
+      f04: f04 || '',
+      f05: f05 || '',
+      ex01: ex01 || '',
+      ex02: ex02 || '',
+    },
+    ROUND1_BEHAVIOR_QUESTIONS
+  );
+
+  const totalbev = toNumOrNull(mapped.totalbev) ?? r1Totals.total;
+  const perbev = toNumOrNull(mapped.perbev) ?? r1Totals.percent;
+
+  return {
+    hn,
+    beforeweight,
+    beforebmi,
+    f01,
+    f02,
+    f03,
+    f04,
+    f05,
+    ex01,
+    ex02,
+    totalbev,
+    perbev,
+  };
+}
+
 function decodeTextBuffer(buffer: ArrayBuffer): string {
   const utf8 = new TextDecoder('utf-8').decode(buffer);
   if (utf8.includes('\uFFFD')) {
@@ -525,9 +620,11 @@ export function ImportSection({
   const [parsedPositionRows, setParsedPositionRows] = useState<TblPosition[]>([]);
   const [parsedDeptRows, setParsedDeptRows] = useState<TblDept[]>([]);
   const [parsedBmiRows, setParsedBmiRows] = useState<TblBmi[]>([]);
+  const [parsedBmiMixRows, setParsedBmiMixRows] = useState<TblBmiMixUpdateRow[]>([]);
   const [parseError, setParseError] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [lastImportedCount, setLastImportedCount] = useState<number | null>(null);
+  const [lastUnmatchedCount, setLastUnmatchedCount] = useState<number>(0);
   const [lastImportedTarget, setLastImportedTarget] = useState<ImportTarget | null>(null);
 
   const activeRowsCount =
@@ -539,7 +636,9 @@ export function ImportSection({
           ? parsedPositionRows.length
           : target === 'tbldept'
             ? parsedDeptRows.length
-            : parsedBmiRows.length;
+            : target === 'tblbmi'
+              ? parsedBmiRows.length
+              : parsedBmiMixRows.length;
 
   const resetParsedState = () => {
     setParsedMeetRows([]);
@@ -547,9 +646,11 @@ export function ImportSection({
     setParsedPositionRows([]);
     setParsedDeptRows([]);
     setParsedBmiRows([]);
+    setParsedBmiMixRows([]);
     setFileName('');
     setParseError(null);
     setLastImportedCount(null);
+    setLastUnmatchedCount(0);
     setLastImportedTarget(null);
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
@@ -572,6 +673,7 @@ export function ImportSection({
       setParsedPositionRows([]);
       setParsedDeptRows([]);
       setParsedBmiRows([]);
+      setParsedBmiMixRows([]);
       return;
     }
 
@@ -582,6 +684,7 @@ export function ImportSection({
       setParsedPositionRows([]);
       setParsedDeptRows([]);
       setParsedBmiRows([]);
+      setParsedBmiMixRows([]);
     } else if (target === 'tblpat') {
       const mapped = nonEmpty
         .map((row) => mapRawRowToTblPat(row))
@@ -596,6 +699,7 @@ export function ImportSection({
       setParsedPositionRows([]);
       setParsedDeptRows([]);
       setParsedBmiRows([]);
+      setParsedBmiMixRows([]);
     } else if (target === 'tblposition') {
       const dedupMap = new Map<string, TblPosition>();
       for (const row of nonEmpty) {
@@ -613,6 +717,7 @@ export function ImportSection({
       setParsedPatRows([]);
       setParsedDeptRows([]);
       setParsedBmiRows([]);
+      setParsedBmiMixRows([]);
     } else if (target === 'tbldept') {
       const dedupMap = new Map<string, TblDept>();
       for (const row of nonEmpty) {
@@ -630,7 +735,8 @@ export function ImportSection({
       setParsedPatRows([]);
       setParsedPositionRows([]);
       setParsedBmiRows([]);
-    } else {
+      setParsedBmiMixRows([]);
+    } else if (target === 'tblbmi') {
       const dedupMap = new Map<string, TblBmi>();
       for (const row of nonEmpty) {
         const mapped = mapRawRowToTblBmi(row);
@@ -647,11 +753,31 @@ export function ImportSection({
       setParsedPatRows([]);
       setParsedPositionRows([]);
       setParsedDeptRows([]);
+      setParsedBmiMixRows([]);
+    } else {
+      const dedupMap = new Map<string, TblBmiMixUpdateRow>();
+      for (const row of nonEmpty) {
+        const mapped = mapRawRowToTblBmiMixUpdate(row);
+        if (mapped) dedupMap.set(String(mapped.hn), mapped);
+      }
+      const mapped = Array.from(dedupMap.values());
+      if (mapped.length === 0) {
+        setParseError('ไม่พบรหัส HN ที่ถูกต้องในชีต tblbmix กรุณาตรวจสอบคอลัมน์ hn');
+        setParsedBmiMixRows([]);
+        return;
+      }
+      setParsedBmiMixRows(mapped);
+      setParsedMeetRows([]);
+      setParsedPatRows([]);
+      setParsedPositionRows([]);
+      setParsedDeptRows([]);
+      setParsedBmiRows([]);
     }
 
     setFileName(sourceLabel);
     setParseError(null);
     setLastImportedCount(null);
+    setLastUnmatchedCount(0);
   };
 
   const handleFile = async (file: File) => {
@@ -693,11 +819,30 @@ export function ImportSection({
 
       const buffer = await file.arrayBuffer();
       const wb = XLSX.read(buffer, { type: 'array' });
-      const firstSheet = wb.Sheets[wb.SheetNames[0]];
-      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(firstSheet, {
+      let selectedSheetName = wb.SheetNames[0];
+      if (target === 'tblbmixUpdate') {
+        const bmiMixSheet = wb.SheetNames.find(
+          (name) => name.trim().toLowerCase() === 'tblbmix'
+        );
+        if (!bmiMixSheet) {
+          setParseError(
+            `ไม่พบชีตชื่อ "tblbmix" ในไฟล์ ${file.name} (พบชีต: ${wb.SheetNames.join(', ') || 'ไม่มี'})`
+          );
+          setParsedBmiMixRows([]);
+          return;
+        }
+        selectedSheetName = bmiMixSheet;
+      }
+      const targetSheet = wb.Sheets[selectedSheetName];
+      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(targetSheet, {
         defval: '',
       });
-      processObjects(rows, file.name);
+      processObjects(
+        rows,
+        target === 'tblbmixUpdate'
+          ? `${file.name} (Sheet: ${selectedSheetName})`
+          : file.name
+      );
     } catch (err) {
       setParseError(
         err instanceof Error
@@ -709,6 +854,7 @@ export function ImportSection({
       setParsedPositionRows([]);
       setParsedDeptRows([]);
       setParsedBmiRows([]);
+      setParsedBmiMixRows([]);
     }
   };
 
@@ -752,6 +898,7 @@ export function ImportSection({
       setParsedPositionRows([]);
       setParsedDeptRows([]);
       setParsedBmiRows([]);
+      setParsedBmiMixRows([]);
     }
   };
 
@@ -767,8 +914,11 @@ export function ImportSection({
             ? '\uFEFFposition\nพยาบาลวิชาชีพ\nนักวิชาการสาธารณสุข\nแพทย์\n'
             : target === 'tbldept'
               ? '\uFEFFdept,status\nอายุรกรรม,ใช้งาน\nเวชศาสตร์ครอบครัว,ใช้งาน\n'
-              : '\uFEFFhn,title,fname,lname,position,dept,mobile,team,sex,age,hight,weight,bmi,rebmi,systolic,diastolic,fbs,dm,rebp,ht,beforeweight,beforebmi,f01,f02,f03,f04,f05,ex01,ex02,totalbev,perbev,weight01,bmi01,weight02,bmi02,weight03,bmi03,weight04,bmi04,sf01,sf02,sf03,sf04,sf05,sex01,sex02,totalfi,perfi,resultst,resultfinish,status\n' +
-                '693187,นาย,พัสกร,ทองพูล,พยาบาลวิชาชีพ,อายุรกรรม,0812345678,ทีม A,ชาย,35,172,70,23.66,น้ำหนักเกิน,120,80,95,n,ปกติ,n,70,23.66,4-5วัน,3วัน,3วัน,3วัน,6-7วัน,4-5วัน,6-7วัน,27,77.14,69,23.32,68,22.99,67.5,22.82,67,22.65,6-7วัน,1-2วัน,1-2วัน,1-2วัน,6-7วัน,6-7วัน,6-7วัน,32,91.43,-2,-3,ปกติ\n';
+          : target === 'tblbmi'
+            ? '\uFEFFhn,title,fname,lname,position,dept,mobile,team,sex,age,hight,weight,bmi,rebmi,systolic,diastolic,fbs,dm,rebp,ht,beforeweight,beforebmi,f01,f02,f03,f04,f05,ex01,ex02,totalbev,perbev,weight01,bmi01,weight02,bmi02,weight03,bmi03,weight04,bmi04,sf01,sf02,sf03,sf04,sf05,sex01,sex02,totalfi,perfi,resultst,resultfinish,status\n' +
+              '693187,นาย,พัสกร,ทองพูล,พยาบาลวิชาชีพ,อายุรกรรม,0812345678,ทีม A,ชาย,35,172,70,23.66,น้ำหนักเกิน,120,80,95,n,ปกติ,n,70,23.66,4-5วัน,3วัน,3วัน,3วัน,6-7วัน,4-5วัน,6-7วัน,27,77.14,69,23.32,68,22.99,67.5,22.82,67,22.65,6-7วัน,1-2วัน,1-2วัน,1-2วัน,6-7วัน,6-7วัน,6-7วัน,32,91.43,-2,-3,ปกติ\n'
+            : '\uFEFFhn,beforeweight,beforebmi,f01,f02,f03,f04,f05,ex01,ex02,totalbev,perbev\n' +
+              '693187,70,23.66,4-5วัน,3วัน,3วัน,3วัน,6-7วัน,4-5วัน,6-7วัน,27,77.14\n';
 
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -781,7 +931,9 @@ export function ImportSection({
           ? 'dept_template.csv'
           : target === 'tblbmi'
             ? 'tblbmi_template.csv'
-            : `${target}_template.csv`;
+            : target === 'tblbmixUpdate'
+              ? 'ptlriskbmi_tblbmix_template.csv'
+              : `${target}_template.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -1241,11 +1393,177 @@ export function ImportSection({
     }
   };
 
+  const handleImportBmiMixUpdate = async () => {
+    if (parsedBmiMixRows.length === 0) {
+      await showSaveErrorAlert(
+        'ยังไม่มีข้อมูลสำหรับอัปเดต',
+        'กรุณาเลือกไฟล์ ptlriskbmi_sorted_f01.xlsx (ชีต tblbmix) ก่อนกดปุ่มอัปเดตข้อมูลจาก tblbmix'
+      );
+      return;
+    }
+
+    const confirm = await Swal.fire({
+      icon: 'question',
+      title: 'ยืนยันการอัปเดต tblbmi จากชีต tblbmix',
+      text: `ต้องการจับคู่ HN จากชีต tblbmix จำนวน ${parsedBmiMixRows.length.toLocaleString()} รายการ เพื่ออัปเดตฟิลด์ beforeweight, beforebmi, f01-f05, ex01-ex02, totalbev, perbev เข้าสู่ตาราง tblbmi ใช่หรือไม่?`,
+      showCancelButton: true,
+      confirmButtonText: 'อัปเดต tblbmi',
+      cancelButtonText: 'ยกเลิก',
+      confirmButtonColor: '#be185d',
+      cancelButtonColor: '#64748b',
+      reverseButtons: true,
+    });
+
+    if (!confirm.isConfirmed) return;
+
+    Swal.fire({
+      title: 'กำลังจับคู่ HN ในตาราง tblbmi...',
+      text: 'กำลังโหลดรายการ HN ที่มีอยู่ในตาราง tblbmi บน Supabase',
+      allowOutsideClick: false,
+      allowEscapeKey: false,
+      showConfirmButton: false,
+      didOpen: () => {
+        Swal.showLoading();
+      },
+    });
+
+    try {
+      const existingByKey = new Map<string, { hn: number | string; hight: number | null }>();
+      const PAGE_SIZE = 1000;
+      let from = 0;
+
+      while (true) {
+        const { data, error } = await supabase
+          .from('tblbmi')
+          .select('hn, hight')
+          .range(from, from + PAGE_SIZE - 1);
+
+        if (error) {
+          const parsedErr = parseSupabaseError(error);
+          await showSaveErrorAlert('โหลดข้อมูล tblbmi ไม่สำเร็จ', parsedErr.message);
+          return;
+        }
+
+        const rows = (data || []) as Array<{ hn: number | string | null; hight: number | null }>;
+        for (const r of rows) {
+          if (r.hn === null || r.hn === undefined || String(r.hn).trim() === '') continue;
+          const exactKey = String(r.hn).trim();
+          const entry = { hn: r.hn, hight: r.hight ?? null };
+          existingByKey.set(exactKey, entry);
+          if (/^\d+$/.test(exactKey)) {
+            existingByKey.set(String(Number(exactKey)), entry);
+          }
+        }
+
+        if (rows.length < PAGE_SIZE) break;
+        from += PAGE_SIZE;
+      }
+
+      const matchedTasks: Array<{
+        targetHn: number | string;
+        payload: Omit<TblBmiMixUpdateRow, 'hn'>;
+      }> = [];
+      let unmatchedCount = 0;
+
+      for (const row of parsedBmiMixRows) {
+        const rawKey = String(row.hn).trim();
+        const match =
+          existingByKey.get(rawKey) ??
+          (/^\d+$/.test(rawKey) ? existingByKey.get(String(Number(rawKey))) : undefined);
+
+        if (!match) {
+          unmatchedCount += 1;
+          continue;
+        }
+
+        const resolvedBeforeBmi =
+          row.beforebmi !== null
+            ? row.beforebmi
+            : row.beforeweight !== null && match.hight && Number(match.hight) > 0
+              ? computeBmi(row.beforeweight, match.hight)
+              : null;
+
+        matchedTasks.push({
+          targetHn: match.hn,
+          payload: {
+            beforeweight: row.beforeweight,
+            beforebmi: resolvedBeforeBmi,
+            f01: row.f01,
+            f02: row.f02,
+            f03: row.f03,
+            f04: row.f04,
+            f05: row.f05,
+            ex01: row.ex01,
+            ex02: row.ex02,
+            totalbev: row.totalbev,
+            perbev: row.perbev,
+          },
+        });
+      }
+
+      if (matchedTasks.length === 0) {
+        await showSaveErrorAlert(
+          'ไม่พบ HN ที่ตรงกันในตาราง tblbmi',
+          `ตรวจสอบข้อมูล ${parsedBmiMixRows.length.toLocaleString()} รายการจากชีต tblbmix แล้ว ไม่พบรหัส HN ที่ตรงกับ tblbmi.hn`
+        );
+        return;
+      }
+
+      const UPDATE_CHUNK_SIZE = 15;
+      let updatedTotal = 0;
+
+      Swal.update({
+        title: 'กำลังอัปเดตข้อมูลลงตาราง tblbmi...',
+        text: `พบ HN ที่ตรงกัน ${matchedTasks.length.toLocaleString()} รายการ — อัปเดตแล้ว 0 / ${matchedTasks.length.toLocaleString()}`,
+      });
+
+      for (let i = 0; i < matchedTasks.length; i += UPDATE_CHUNK_SIZE) {
+        const chunk = matchedTasks.slice(i, i + UPDATE_CHUNK_SIZE);
+        const results = await Promise.all(
+          chunk.map((item) =>
+            supabase.from('tblbmi').update(item.payload).eq('hn', item.targetHn)
+          )
+        );
+
+        const failedResult = results.find((res) => res.error);
+        if (failedResult?.error) {
+          const parsedErr = parseSupabaseError(failedResult.error);
+          await showSaveErrorAlert(
+            'อัปเดต tblbmi ไม่สำเร็จ',
+            `หยุดที่รายการ ${i + 1}-${Math.min(i + UPDATE_CHUNK_SIZE, matchedTasks.length)}: ${parsedErr.message}`
+          );
+          return;
+        }
+
+        updatedTotal += chunk.length;
+        Swal.update({
+          text: `กำลังอัปเดตตาราง tblbmi: ${updatedTotal.toLocaleString()} / ${matchedTasks.length.toLocaleString()} รายการ`,
+        });
+      }
+
+      setLastImportedCount(updatedTotal);
+      setLastUnmatchedCount(unmatchedCount);
+      setLastImportedTarget('tblbmixUpdate');
+      onImportBmiSuccess?.();
+
+      const summaryDetail =
+        unmatchedCount > 0
+          ? `อัปเดตข้อมูลลงตาราง tblbmi จำนวน ${updatedTotal.toLocaleString()} รายการเรียบร้อยแล้ว (ข้าม ${unmatchedCount.toLocaleString()} รายการที่ HN ไม่ตรงกับ tblbmi)`
+          : `อัปเดตข้อมูลลงตาราง tblbmi จำนวน ${updatedTotal.toLocaleString()} รายการเรียบร้อยแล้ว`;
+
+      await showSaveSuccessAlert('อัปเดตข้อมูลจาก tblbmix สำเร็จ', summaryDetail);
+    } catch (err) {
+      const parsedErr = parseSupabaseError(err);
+      await showSaveErrorAlert('อัปเดต tblbmi ไม่สำเร็จ', parsedErr.message);
+    }
+  };
+
   const previewMeetRows = parsedMeetRows.slice(0, 100);
   const previewPatRows = parsedPatRows.slice(0, 100);
   const previewPositionRows = parsedPositionRows.slice(0, 100);
   const previewDeptRows = parsedDeptRows.slice(0, 100);
   const previewBmiRows = parsedBmiRows.slice(0, 100);
+  const previewBmiMixRows = parsedBmiMixRows.slice(0, 100);
 
   return (
     <section className="space-y-5">
@@ -1262,7 +1580,9 @@ export function ImportSection({
                     ? 'นำเข้าข้อมูลตำแหน่ง (tblposition)'
                     : target === 'tbldept'
                       ? 'นำเข้าข้อมูลหน่วยงาน (tbldept)'
-                      : 'นำเข้าข้อมูลติดตามน้ำหนัก BMI (tblbmi)'}
+                      : target === 'tblbmi'
+                        ? 'นำเข้าข้อมูลติดตามน้ำหนัก BMI (tblbmi)'
+                        : 'อัปเดตข้อมูลรอบแรกจากชีต tblbmix เข้าสู่ tblbmi'}
             </h2>
             <p className="text-sm text-[#4e705f] mt-0.5">
               {target === 'tblMeet'
@@ -1273,7 +1593,9 @@ export function ImportSection({
                     ? 'นำเข้าข้อมูลจากไฟล์ position.xlsx (.xlsx, .xls, .csv, .json) เข้าสู่ตาราง tblposition บน Supabase'
                     : target === 'tbldept'
                       ? 'นำเข้าข้อมูลจากไฟล์ dept.xlsx (.xlsx, .xls, .csv, .json) เข้าสู่ตาราง tbldept บน Supabase'
-                      : 'นำเข้าข้อมูลจากไฟล์ tblbmi.xlsx (.xlsx, .xls, .csv, .json) เข้าสู่ตาราง tblbmi บน Supabase'}
+                      : target === 'tblbmi'
+                        ? 'นำเข้าข้อมูลจากไฟล์ tblbmi.xlsx (.xlsx, .xls, .csv, .json) เข้าสู่ตาราง tblbmi บน Supabase'
+                        : 'อ่านชีต tblbmix จากไฟล์ ptlriskbmi_sorted_f01.xlsx เพื่อจับคู่ HN และอัปเดต beforeweight, beforebmi, f01-f05, ex01-ex02, totalbev, perbev ในตาราง tblbmi'}
             </p>
           </div>
 
@@ -1356,6 +1678,18 @@ export function ImportSection({
                 <span>นำเข้าbmi</span>
               </button>
             )}
+
+            {target === 'tblbmixUpdate' && (
+              <button
+                type="button"
+                onClick={handleImportBmiMixUpdate}
+                disabled={parsedBmiMixRows.length === 0}
+                className="inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold rounded-xl bg-[#be185d] text-white hover:bg-[#9d174d] disabled:opacity-45 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
+              >
+                <RefreshCw className="w-4 h-4" />
+                <span>อัปเดตข้อมูลจาก tblbmix</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -1422,6 +1756,18 @@ export function ImportSection({
               <Scale className="w-4 h-4" />
               <span>นำเข้าbmi</span>
             </button>
+            <button
+              type="button"
+              onClick={() => handleTargetSwitch('tblbmixUpdate')}
+              className={`inline-flex items-center gap-2 px-3.5 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
+                target === 'tblbmixUpdate'
+                  ? 'bg-[#be185d] text-white shadow-xs'
+                  : 'text-[#831843] hover:text-[#9d174d]'
+              }`}
+            >
+              <RefreshCw className="w-4 h-4" />
+              <span>อัปเดต tblbmix</span>
+            </button>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
@@ -1452,30 +1798,37 @@ export function ImportSection({
               </button>
             </div>
 
-            <div className="inline-flex items-center gap-1 p-1 bg-[#eef7f1] rounded-xl border border-[#d4e7db]">
-              <button
-                type="button"
-                onClick={() => setImportMode('upsert')}
-                className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
-                  importMode === 'upsert'
-                    ? 'bg-white text-[#145339] shadow-xs'
-                    : 'text-[#4e705f] hover:text-[#163024]'
-                }`}
-              >
-                Upsert (อัปเดตซ้ำ)
-              </button>
-              <button
-                type="button"
-                onClick={() => setImportMode('insert')}
-                className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
-                  importMode === 'insert'
-                    ? 'bg-white text-[#145339] shadow-xs'
-                    : 'text-[#4e705f] hover:text-[#163024]'
-                }`}
-              >
-                Insert (เพิ่มใหม่)
-              </button>
-            </div>
+            {target === 'tblbmixUpdate' ? (
+              <div className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-xl bg-[#fdf2f7] border border-[#f3c4da] text-[#9d174d]">
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>อัปเดตเฉพาะ HN ที่ตรงกับ tblbmi</span>
+              </div>
+            ) : (
+              <div className="inline-flex items-center gap-1 p-1 bg-[#eef7f1] rounded-xl border border-[#d4e7db]">
+                <button
+                  type="button"
+                  onClick={() => setImportMode('upsert')}
+                  className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
+                    importMode === 'upsert'
+                      ? 'bg-white text-[#145339] shadow-xs'
+                      : 'text-[#4e705f] hover:text-[#163024]'
+                  }`}
+                >
+                  Upsert (อัปเดตซ้ำ)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setImportMode('insert')}
+                  className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
+                    importMode === 'insert'
+                      ? 'bg-white text-[#145339] shadow-xs'
+                      : 'text-[#4e705f] hover:text-[#163024]'
+                  }`}
+                >
+                  Insert (เพิ่มใหม่)
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -1524,7 +1877,9 @@ export function ImportSection({
                     ? 'dept.xlsx'
                     : target === 'tblbmi'
                       ? 'tblbmi.xlsx'
-                      : target}{' '}
+                      : target === 'tblbmixUpdate'
+                        ? 'ptlriskbmi_sorted_f01.xlsx (ชีต tblbmix)'
+                        : target}{' '}
                 มาวางที่นี่ หรือเลือกไฟล์จากเครื่อง
               </p>
               <p className="text-sm text-[#4e705f] mt-1">
@@ -1536,7 +1891,9 @@ export function ImportSection({
                       ? 'รองรับ .xlsx, .xls, .csv, .json ที่มีคอลัมน์ position (ตำแหน่ง)'
                       : target === 'tbldept'
                         ? 'รองรับ .xlsx, .xls, .csv, .json ที่มีคอลัมน์ dept (หน่วยงาน) และ status (สถานะ: ใช้งาน / จำหน่าย)'
-                        : 'รองรับ .xlsx, .xls, .csv, .json จาก tblbmi.xlsx ที่มีคอลัมน์ hn, title, fname, lname, position, dept, team, beforeweight, weight01-04, f01-ex02, sf01-sex02, status ฯลฯ'}
+                        : target === 'tblbmi'
+                          ? 'รองรับ .xlsx, .xls, .csv, .json จาก tblbmi.xlsx ที่มีคอลัมน์ hn, title, fname, lname, position, dept, team, beforeweight, weight01-04, f01-ex02, sf01-sex02, status ฯลฯ'
+                          : 'อ่านเฉพาะชีต tblbmix เพื่อจับคู่ hn กับตาราง tblbmi และอัปเดตฟิลด์ beforeweight, beforebmi, f01, f02, f03, f04, f05, ex01, ex02, totalbev, perbev'}
               </p>
             </div>
             <div className="flex items-center justify-center gap-2.5 pt-1">
@@ -1544,7 +1901,7 @@ export function ImportSection({
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 className={`px-4 py-2 text-sm font-medium rounded-xl text-white transition-colors ${
-                  target === 'tblbmi'
+                  target === 'tblbmi' || target === 'tblbmixUpdate'
                     ? 'bg-[#be185d] hover:bg-[#9d174d]'
                     : 'bg-[#1b6b4a] hover:bg-[#145339]'
                 }`}
@@ -1556,7 +1913,9 @@ export function ImportSection({
                     ? 'dept.xlsx'
                     : target === 'tblbmi'
                       ? 'tblbmi.xlsx'
-                      : target}
+                      : target === 'tblbmixUpdate'
+                        ? 'ptlriskbmi_sorted_f01.xlsx'
+                        : target}
               </button>
               {activeRowsCount > 0 && (
                 <button
@@ -1574,7 +1933,7 @@ export function ImportSection({
       ) : (
         <div className="bg-white border border-[#d4e7db] rounded-2xl p-5 space-y-3">
           <label className="block text-sm font-medium text-[#163024]">
-            วางข้อมูลจาก {target} (CSV / Tab-delimited จาก Excel / JSON Array)
+            วางข้อมูลจาก {target === 'tblbmixUpdate' ? 'ชีต tblbmix' : target} (CSV / Tab-delimited จาก Excel / JSON Array)
           </label>
           <textarea
             rows={7}
@@ -1589,7 +1948,9 @@ export function ImportSection({
                     ? 'position\nพยาบาลวิชาชีพ\nนักวิชาการสาธารณสุข\nแพทย์'
                     : target === 'tbldept'
                       ? 'dept,status\nอายุรกรรม,ใช้งาน\nเวชศาสตร์ครอบครัว,ใช้งาน'
-                      : 'hn,title,fname,lname,position,dept,team,hight,weight,beforeweight,status\n693187,นาย,พัสกร,ทองพูล,พยาบาลวิชาชีพ,อายุรกรรม,ทีม A,172,70,70,ปกติ'
+                      : target === 'tblbmi'
+                        ? 'hn,title,fname,lname,position,dept,team,hight,weight,beforeweight,status\n693187,นาย,พัสกร,ทองพูล,พยาบาลวิชาชีพ,อายุรกรรม,ทีม A,172,70,70,ปกติ'
+                        : 'hn,beforeweight,beforebmi,f01,f02,f03,f04,f05,ex01,ex02,totalbev,perbev\n693187,70,23.66,4-5วัน,3วัน,3วัน,3วัน,6-7วัน,4-5วัน,6-7วัน,27,77.14'
             }
             className="w-full p-3.5 text-xs font-mono rounded-xl border border-[#cde3d5] bg-[#f8fcfa] text-[#163024] focus:outline-none focus:ring-2 focus:ring-[#1b6b4a]/25 focus:border-[#1b6b4a]"
           />
@@ -1630,8 +1991,13 @@ export function ImportSection({
           <div className="flex items-center gap-2.5 text-sm font-medium text-[#145339]">
             <CheckCircle2 className="w-5 h-5 text-[#15803d] shrink-0" />
             <span>
-              นำเข้าข้อมูลจำนวน {lastImportedCount.toLocaleString()} รายการ เข้าสู่ตาราง{' '}
-              {lastImportedTarget} เรียบร้อยแล้ว
+              {lastImportedTarget === 'tblbmixUpdate'
+                ? `อัปเดตข้อมูลจากชีต tblbmix เข้าสู่ตาราง tblbmi จำนวน ${lastImportedCount.toLocaleString()} รายการเรียบร้อยแล้ว${
+                    lastUnmatchedCount > 0
+                      ? ` (ไม่พบ HN ใน tblbmi ${lastUnmatchedCount.toLocaleString()} รายการ)`
+                      : ''
+                  }`
+                : `นำเข้าข้อมูลจำนวน ${lastImportedCount.toLocaleString()} รายการ เข้าสู่ตาราง ${lastImportedTarget} เรียบร้อยแล้ว`}
             </span>
           </div>
           {lastImportedTarget === 'tblMeet' && onGoToMeetings && (
@@ -1674,7 +2040,7 @@ export function ImportSection({
               <ArrowRight className="w-4 h-4" />
             </button>
           )}
-          {lastImportedTarget === 'tblbmi' && onGoToBmi && (
+          {(lastImportedTarget === 'tblbmi' || lastImportedTarget === 'tblbmixUpdate') && onGoToBmi && (
             <button
               type="button"
               onClick={onGoToBmi}
@@ -2043,6 +2409,99 @@ export function ImportSection({
                     </td>
                     <td className="py-2.5 px-4 text-xs text-[#9d174d] whitespace-nowrap">
                       {row.status || 'ปกติ'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Preview Table: tblbmixUpdate */}
+      {target === 'tblbmixUpdate' && parsedBmiMixRows.length > 0 && (
+        <div className="bg-white border border-[#f3c4da] rounded-2xl overflow-hidden">
+          <div className="px-5 py-3.5 bg-[#fdf2f7] border-b border-[#f3c4da] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="text-sm text-[#831843]">
+              <span className="font-semibold">ตัวอย่างข้อมูลชีต tblbmix พร้อมอัปเดตเข้า tblbmi:</span>{' '}
+              <span className="text-[#9d174d]">{fileName}</span>
+            </div>
+            <div className="flex items-center gap-3">
+              <span className="text-xs font-mono text-[#be185d] font-semibold tabular-nums">
+                พร้อมจับคู่อัปเดต {parsedBmiMixRows.length.toLocaleString()} รายการ
+                {parsedBmiMixRows.length > 100 ? ' (แสดง 100 แถวแรก)' : ''}
+              </span>
+              <button
+                type="button"
+                onClick={handleImportBmiMixUpdate}
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs sm:text-sm font-semibold rounded-xl bg-[#be185d] text-white hover:bg-[#9d174d] transition-colors whitespace-nowrap"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>อัปเดตข้อมูลจาก tblbmix</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto max-h-[460px]">
+            <table className="w-full text-left border-collapse">
+              <thead className="sticky top-0 z-10">
+                <tr className="bg-[#fce7f3] border-b border-[#f3c4da] text-xs font-semibold text-[#831843]">
+                  <th className="py-3 px-3 whitespace-nowrap">#</th>
+                  <th className="py-3 px-3 whitespace-nowrap">hn</th>
+                  <th className="py-3 px-3 text-right whitespace-nowrap">beforeweight</th>
+                  <th className="py-3 px-3 text-right whitespace-nowrap">beforebmi</th>
+                  <th className="py-3 px-3 whitespace-nowrap">f01</th>
+                  <th className="py-3 px-3 whitespace-nowrap">f02</th>
+                  <th className="py-3 px-3 whitespace-nowrap">f03</th>
+                  <th className="py-3 px-3 whitespace-nowrap">f04</th>
+                  <th className="py-3 px-3 whitespace-nowrap">f05</th>
+                  <th className="py-3 px-3 whitespace-nowrap">ex01</th>
+                  <th className="py-3 px-3 whitespace-nowrap">ex02</th>
+                  <th className="py-3 px-3 text-right whitespace-nowrap">totalbev</th>
+                  <th className="py-3 px-3 text-right whitespace-nowrap">perbev</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#fbe8f2] text-sm">
+                {previewBmiMixRows.map((row, idx) => (
+                  <tr key={`${row.hn}-${idx}`} className="hover:bg-[#fdf2f7]">
+                    <td className="py-2.5 px-3 font-mono text-xs text-[#9d174d] tabular-nums">
+                      {idx + 1}
+                    </td>
+                    <td className="py-2.5 px-3 font-mono text-xs text-[#831843] tabular-nums whitespace-nowrap">
+                      {row.hn}
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-mono text-xs text-[#374151] tabular-nums whitespace-nowrap">
+                      {row.beforeweight ?? '-'}
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-mono text-xs text-[#374151] tabular-nums whitespace-nowrap">
+                      {row.beforebmi ?? '-'}
+                    </td>
+                    <td className="py-2.5 px-3 text-xs text-[#374151] whitespace-nowrap">
+                      {row.f01 || '-'}
+                    </td>
+                    <td className="py-2.5 px-3 text-xs text-[#374151] whitespace-nowrap">
+                      {row.f02 || '-'}
+                    </td>
+                    <td className="py-2.5 px-3 text-xs text-[#374151] whitespace-nowrap">
+                      {row.f03 || '-'}
+                    </td>
+                    <td className="py-2.5 px-3 text-xs text-[#374151] whitespace-nowrap">
+                      {row.f04 || '-'}
+                    </td>
+                    <td className="py-2.5 px-3 text-xs text-[#374151] whitespace-nowrap">
+                      {row.f05 || '-'}
+                    </td>
+                    <td className="py-2.5 px-3 text-xs text-[#374151] whitespace-nowrap">
+                      {row.ex01 || '-'}
+                    </td>
+                    <td className="py-2.5 px-3 text-xs text-[#374151] whitespace-nowrap">
+                      {row.ex02 || '-'}
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-mono text-xs text-[#be185d] tabular-nums whitespace-nowrap">
+                      {row.totalbev ?? '-'}
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-mono text-xs text-[#be185d] tabular-nums whitespace-nowrap">
+                      {row.perbev ?? '-'}
                     </td>
                   </tr>
                 ))}
