@@ -354,6 +354,7 @@ export function WeightTrackingSection({
   const [searchTerm, setSearchTerm] = useState('');
   const [teamFilter, setTeamFilter] = useState('ALL');
   const [deptFilter, setDeptFilter] = useState('ALL');
+  const [statusFilter, setStatusFilter] = useState('ALL');
   const [selectedRound, setSelectedRound] = useState<TrackingRoundMode>('all');
   const [roundStatusFilter, setRoundStatusFilter] = useState<'ALL' | 'PENDING' | 'DONE'>('ALL');
   const [page, setPage] = useState(0);
@@ -476,6 +477,18 @@ export function WeightTrackingSection({
     return Array.from(set).sort((a, b) => a.localeCompare(b, 'th'));
   }, [rows]);
 
+  const statusFilterOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const opt of BMI_STATUS_OPTIONS) {
+      set.add(opt);
+    }
+    for (const r of rows) {
+      const s = (r.status || '').trim() || 'ปกติ';
+      set.add(s);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'th'));
+  }, [rows]);
+
   const baseFilteredRows = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     return rows.filter((row) => {
@@ -483,6 +496,12 @@ export function WeightTrackingSection({
         return false;
       }
       if (deptFilter !== 'ALL' && (row.dept || '').trim() !== deptFilter) {
+        return false;
+      }
+      if (
+        statusFilter !== 'ALL' &&
+        ((row.status || '').trim() || 'ปกติ') !== statusFilter
+      ) {
         return false;
       }
       if (!q) return true;
@@ -501,7 +520,7 @@ export function WeightTrackingSection({
         .join(' ');
       return haystack.includes(q);
     });
-  }, [rows, searchTerm, teamFilter, deptFilter]);
+  }, [rows, searchTerm, teamFilter, deptFilter, statusFilter]);
 
   const roundProgressStats = useMemo(() => {
     if (selectedRound === 'all') {
@@ -531,7 +550,7 @@ export function WeightTrackingSection({
 
   useEffect(() => {
     setPage(0);
-  }, [searchTerm, teamFilter, deptFilter, selectedRound, roundStatusFilter]);
+  }, [searchTerm, teamFilter, deptFilter, statusFilter, selectedRound, roundStatusFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
   const pagedRows = useMemo(() => {
@@ -946,7 +965,7 @@ export function WeightTrackingSection({
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-          <div className="relative md:col-span-6">
+          <div className="relative md:col-span-4">
             <Search className="w-4 h-4 text-[#9d174d] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
@@ -982,6 +1001,21 @@ export function WeightTrackingSection({
               {deptFilterOptions.map((d) => (
                 <option key={d} value={d}>
                   หน่วยงาน: {d}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="md:col-span-2">
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              aria-label="กรองตามสถานะ"
+              className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[#eebcd3] bg-white text-[#831843] focus:outline-none focus:ring-2 focus:ring-[#db2777]/20 focus:border-[#be185d]"
+            >
+              <option value="ALL">ทุกสถานะ ({rows.length.toLocaleString()})</option>
+              {statusFilterOptions.map((s) => (
+                <option key={s} value={s}>
+                  สถานะ: {s}
                 </option>
               ))}
             </select>

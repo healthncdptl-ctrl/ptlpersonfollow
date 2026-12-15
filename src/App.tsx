@@ -357,9 +357,9 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#f5faf7] text-[#163024] flex flex-col lg:flex-row">
+    <div className="min-h-screen bg-[#f5faf7] text-[#163024] flex flex-col lg:flex-row print:block print:bg-white print:min-h-0">
       {/* Sidebar Desktop */}
-      <aside className="hidden lg:flex lg:w-72 lg:flex-col lg:shrink-0 bg-[#edf6f0] border-r border-[#d4e7db]">
+      <aside className="hidden lg:flex lg:w-72 lg:flex-col lg:shrink-0 bg-[#edf6f0] border-r border-[#d4e7db] print:hidden">
         <div className="px-6 py-5 border-b border-[#d4e7db]">
           <h1 className="text-xl font-bold tracking-tight text-[#145339] whitespace-nowrap">
             ติดตามบุคลากร
@@ -451,9 +451,9 @@ export default function App() {
       </aside>
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 print:block">
         {/* Top Bar */}
-        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-xs border-b border-[#d4e7db] px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between gap-4">
+        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-xs border-b border-[#d4e7db] px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between gap-4 print:hidden">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -502,7 +502,7 @@ export default function App() {
 
         {/* Mobile Drawer Nav */}
         {mobileMenuOpen && (
-          <div className="lg:hidden bg-[#edf6f0] border-b border-[#d4e7db] px-4 py-3 space-y-4">
+          <div className="lg:hidden bg-[#edf6f0] border-b border-[#d4e7db] px-4 py-3 space-y-4 print:hidden">
             {NAV_GROUPS.map((group) => (
               <div key={group.title} className="space-y-1">
                 <div className="px-3.5 pb-1 text-[11px] font-semibold tracking-wide text-[#5b7f6d]">
@@ -543,7 +543,7 @@ export default function App() {
         )}
 
         {/* Workspace Content */}
-        <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 max-w-[1440px] w-full mx-auto space-y-6">
+        <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 max-w-[1440px] w-full mx-auto space-y-6 print:p-0 print:max-w-none print:space-y-0">
 
           {activeSection === 'tblMeete' && (
             <MeetingsSection

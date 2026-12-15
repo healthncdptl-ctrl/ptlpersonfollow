@@ -4,6 +4,7 @@ import {
   Download,
   RotateCcw,
   ShieldAlert,
+  Printer,
 } from 'lucide-react';
 import { supabase, parseSupabaseError } from '../lib/supabase';
 import {
@@ -80,6 +81,7 @@ export function BmiSummaryReport({ onOpenSqlSetup }: BmiSummaryReportProps) {
   const [teamFilter, setTeamFilter] = useState('ALL');
   const [positionFilter, setPositionFilter] = useState('ALL');
   const [deptFilter, setDeptFilter] = useState('ALL');
+  const [statusFilter, setStatusFilter] = useState('ALL');
 
   const fetchRows = useCallback(async () => {
     setLoading(true);
@@ -118,20 +120,24 @@ export function BmiSummaryReport({ onOpenSqlSetup }: BmiSummaryReportProps) {
     const teams = new Set<string>();
     const positions = new Set<string>();
     const depts = new Set<string>();
+    const statuses = new Set<string>();
 
     for (const r of rows) {
       const t = (r.team || '').trim();
       const p = (r.position || '').trim();
       const d = (r.dept || '').trim();
+      const s = (r.status || '').trim() || 'ปกติ';
       if (t) teams.add(t);
       if (p) positions.add(p);
       if (d) depts.add(d);
+      statuses.add(s);
     }
 
     return {
       teams: Array.from(teams).sort((a, b) => a.localeCompare(b, 'th')),
       positions: Array.from(positions).sort((a, b) => a.localeCompare(b, 'th')),
       depts: Array.from(depts).sort((a, b) => a.localeCompare(b, 'th')),
+      statuses: Array.from(statuses).sort((a, b) => a.localeCompare(b, 'th')),
     };
   }, [rows]);
 
@@ -141,9 +147,11 @@ export function BmiSummaryReport({ onOpenSqlSetup }: BmiSummaryReportProps) {
       if (positionFilter !== 'ALL' && (r.position || '').trim() !== positionFilter)
         return false;
       if (deptFilter !== 'ALL' && (r.dept || '').trim() !== deptFilter) return false;
+      if (statusFilter !== 'ALL' && ((r.status || '').trim() || 'ปกติ') !== statusFilter)
+        return false;
       return true;
     });
-  }, [rows, teamFilter, positionFilter, deptFilter]);
+  }, [rows, teamFilter, positionFilter, deptFilter, statusFilter]);
 
   const summary = useMemo(() => {
     const total = filteredRows.length;
@@ -271,6 +279,7 @@ export function BmiSummaryReport({ onOpenSqlSetup }: BmiSummaryReportProps) {
     setTeamFilter('ALL');
     setPositionFilter('ALL');
     setDeptFilter('ALL');
+    setStatusFilter('ALL');
   };
 
   const handleExportCsv = () => {
@@ -321,17 +330,21 @@ export function BmiSummaryReport({ onOpenSqlSetup }: BmiSummaryReportProps) {
     URL.revokeObjectURL(url);
   };
 
+  const handlePrintPortraitA4 = () => {
+    window.print();
+  };
+
   return (
-    <section className="space-y-5">
+    <section className="space-y-5 print:space-y-0">
       {/* Header & Multi-Filter Controls */}
-      <div className="bg-white border border-[#f3c4da] rounded-2xl p-4 sm:p-5 space-y-4">
+      <div className="bg-white border border-[#f3c4da] rounded-2xl p-4 sm:p-5 space-y-4 print:hidden">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
           <div>
             <h2 className="text-xl font-semibold text-[#831843]">
               รายงานผลติดตามBMI (สรุปผลตามประเภทข้อมูล)
             </h2>
             <p className="text-sm text-[#9d174d] mt-0.5">
-              กรองตามทีม ตำแหน่ง และหน่วยงาน เพื่อสรุปผลตามประเภทข้อมูล น้ำหนัก BMI พฤติกรรม และความเสี่ยง
+              กรองตามทีม ตำแหน่ง หน่วยงาน และสถานะ เพื่อสรุปผลตามประเภทข้อมูล น้ำหนัก BMI พฤติกรรม และความเสี่ยง
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
@@ -342,6 +355,15 @@ export function BmiSummaryReport({ onOpenSqlSetup }: BmiSummaryReportProps) {
             >
               <RotateCcw className="w-4 h-4" />
               <span>ล้างตัวกรอง</span>
+            </button>
+            <button
+              type="button"
+              onClick={handlePrintPortraitA4}
+              disabled={filteredRows.length === 0}
+              className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium rounded-xl border border-[#eebcd3] bg-white text-[#831843] hover:bg-[#fdf2f7] disabled:opacity-45 transition-colors whitespace-nowrap shrink-0"
+            >
+              <Printer className="w-4 h-4" />
+              <span>พิมพ์รายบุคคล (A4 แนวตั้ง)</span>
             </button>
             <button
               type="button"
@@ -363,7 +385,7 @@ export function BmiSummaryReport({ onOpenSqlSetup }: BmiSummaryReportProps) {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <div>
             <label className="block text-xs font-medium text-[#831843] mb-1">
               ทีม (team)
@@ -417,11 +439,29 @@ export function BmiSummaryReport({ onOpenSqlSetup }: BmiSummaryReportProps) {
               ))}
             </select>
           </div>
+
+          <div>
+            <label className="block text-xs font-medium text-[#831843] mb-1">
+              สถานะ (status)
+            </label>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[#eebcd3] bg-[#fdf2f7] text-[#831843] focus:outline-none focus:ring-2 focus:ring-[#db2777]/20 focus:border-[#be185d]"
+            >
+              <option value="ALL">ทุกสถานะ ({filterOptions.statuses.length})</option>
+              {filterOptions.statuses.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
       </div>
 
       {permissionError && (
-        <div className="bg-[#fef9ec] border border-[#ebd29a] rounded-2xl p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div className="bg-[#fef9ec] border border-[#ebd29a] rounded-2xl p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4 print:hidden">
           <div className="flex items-start gap-3">
             <ShieldAlert className="w-5 h-5 text-[#b45309] shrink-0 mt-0.5" />
             <div>
@@ -444,13 +484,13 @@ export function BmiSummaryReport({ onOpenSqlSetup }: BmiSummaryReportProps) {
       )}
 
       {generalError && !permissionError && (
-        <div className="bg-[#fef2f2] border border-[#fecaca] rounded-2xl p-4 text-sm text-[#991b1b]">
+        <div className="bg-[#fef2f2] border border-[#fecaca] rounded-2xl p-4 text-sm text-[#991b1b] print:hidden">
           เกิดข้อผิดพลาด: {generalError}
         </div>
       )}
 
       {/* Summary Category Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 print:hidden">
         {/* Category 1: ข้อมูลทั่วไป & สถานะ */}
         <div className="bg-white border border-[#f3c4da] rounded-2xl p-4 space-y-3">
           <div className="text-xs font-semibold text-[#9d174d]">
@@ -589,7 +629,7 @@ export function BmiSummaryReport({ onOpenSqlSetup }: BmiSummaryReportProps) {
       </div>
 
       {/* Category Breakdowns: BMI Categories, BP Categories & Timeline Averages */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 print:hidden">
         {/* BMI Category Table */}
         <div className="bg-white border border-[#f3c4da] rounded-2xl overflow-hidden">
           <div className="px-4 py-3 bg-[#fce7f3] border-b border-[#f3c4da] text-sm font-semibold text-[#831843]">
@@ -674,34 +714,96 @@ export function BmiSummaryReport({ onOpenSqlSetup }: BmiSummaryReportProps) {
         </div>
       </div>
 
-      {/* Individual Cohort Table */}
-      <div className="bg-white border border-[#f3c4da] rounded-2xl overflow-hidden">
-        <div className="px-5 py-3.5 bg-[#fdf2f7] border-b border-[#f3c4da] flex items-center justify-between gap-2">
+      {/* Individual Cohort Table (A4 Portrait Printable) */}
+      <div className="bg-white border border-[#f3c4da] rounded-2xl overflow-hidden print:border-0 print:rounded-none print:overflow-visible">
+        {/* Print-only A4 Portrait Header */}
+        <div className="hidden print:block pb-2.5 mb-2.5 border-b border-[#d1d5db]">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <h1 className="text-[15px] font-bold text-[#831843]">
+                รายงานผลการติดตาม — รายละเอียดข้อมูลรายบุคคลตามตัวกรอง
+              </h1>
+              <p className="text-[11px] text-[#374151] mt-0.5">
+                ทีม: <span className="font-semibold">{teamFilter === 'ALL' ? 'ทุกทีม' : teamFilter}</span>
+                {' · '}ตำแหน่ง: <span className="font-semibold">{positionFilter === 'ALL' ? 'ทุกตำแหน่ง' : positionFilter}</span>
+                {' · '}หน่วยงาน: <span className="font-semibold">{deptFilter === 'ALL' ? 'ทุกหน่วยงาน' : deptFilter}</span>
+                {' · '}สถานะ: <span className="font-semibold">{statusFilter === 'ALL' ? 'ทุกสถานะ' : statusFilter}</span>
+              </p>
+            </div>
+            <div className="text-right text-[10.5px] text-[#4b5563] shrink-0">
+              <div className="font-semibold text-[#831843] tabular-nums">
+                จำนวนทั้งหมด {filteredRows.length.toLocaleString()} รายการ
+              </div>
+              <div>
+                พิมพ์วันที่{' '}
+                {new Date().toLocaleDateString('th-TH', {
+                  year: 'numeric',
+                  month: 'short',
+                  day: 'numeric',
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Screen Header */}
+        <div className="px-5 py-3.5 bg-[#fdf2f7] border-b border-[#f3c4da] flex flex-wrap items-center justify-between gap-2 print:hidden">
           <span className="text-sm font-semibold text-[#831843]">
             รายละเอียดข้อมูลรายบุคคลตามตัวกรอง
           </span>
-          <span className="text-xs font-mono font-semibold text-[#be185d] tabular-nums">
-            ทั้งหมด {filteredRows.length.toLocaleString()} รายการ
-          </span>
+          <div className="flex items-center gap-3">
+            <span className="text-xs font-mono font-semibold text-[#be185d] tabular-nums">
+              ทั้งหมด {filteredRows.length.toLocaleString()} รายการ
+            </span>
+            <button
+              type="button"
+              onClick={handlePrintPortraitA4}
+              disabled={filteredRows.length === 0}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-xl border border-[#eebcd3] bg-white text-[#831843] hover:bg-[#fce7f3] disabled:opacity-45 transition-colors whitespace-nowrap"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              <span>พิมพ์ (A4 แนวตั้ง)</span>
+            </button>
+          </div>
         </div>
 
-        <div className="overflow-x-auto max-h-[520px]">
-          <table className="w-full text-left border-collapse lg:table-fixed">
-            <thead className="sticky top-0 z-10">
-              <tr className="bg-[#fce7f3] border-b border-[#f3c4da] text-xs font-semibold text-[#831843]">
-                <th className="py-3 px-3 w-[84px] whitespace-nowrap">HN</th>
-                <th className="py-3 px-3 w-[18%] whitespace-nowrap">ชื่อ-นามสกุล</th>
-                <th className="py-3 px-3 w-[14%] whitespace-nowrap">หน่วยงาน</th>
-                <th className="py-3 px-3 w-[11%] whitespace-nowrap">ตำแหน่ง</th>
-                <th className="py-3 px-3 w-[9%] whitespace-nowrap">ทีม</th>
-                <th className="py-3 px-3 w-[10%] text-right whitespace-nowrap">ธ.ค. (BMI)</th>
-                <th className="py-3 px-3 w-[10%] text-right whitespace-nowrap">ครั้ง 2 (BMI)</th>
-                <th className="py-3 px-3 w-[10%] text-right whitespace-nowrap">ครั้ง 4 (BMI)</th>
-                <th className="py-3 px-3 w-[10%] text-right whitespace-nowrap">ผลรอบท้าย</th>
-                <th className="py-3 px-3 w-[76px] whitespace-nowrap">สถานะ</th>
+        <div className="overflow-x-auto max-h-[520px] print:max-h-none print:overflow-visible">
+          <table className="w-full text-left border-collapse lg:table-fixed print:table-fixed print:w-full print:text-[9.5px] print:leading-snug">
+            <thead className="sticky top-0 z-10 print:static">
+              <tr className="bg-[#fce7f3] border-b border-[#f3c4da] text-xs font-semibold text-[#831843] print:text-[9.5px] print:bg-[#fce7f3]">
+                <th className="py-3 px-3 w-[84px] whitespace-nowrap print:w-[8%] print:px-1.5 print:py-1.5 print:border print:border-[#e5e7eb]">
+                  HN
+                </th>
+                <th className="py-3 px-3 w-[18%] whitespace-nowrap print:w-[17%] print:px-1.5 print:py-1.5 print:border print:border-[#e5e7eb]">
+                  ชื่อ-นามสกุล
+                </th>
+                <th className="py-3 px-3 w-[14%] whitespace-nowrap print:w-[13%] print:px-1.5 print:py-1.5 print:border print:border-[#e5e7eb]">
+                  หน่วยงาน
+                </th>
+                <th className="py-3 px-3 w-[11%] whitespace-nowrap print:w-[11%] print:px-1.5 print:py-1.5 print:border print:border-[#e5e7eb]">
+                  ตำแหน่ง
+                </th>
+                <th className="py-3 px-3 w-[9%] whitespace-nowrap print:w-[8%] print:px-1.5 print:py-1.5 print:border print:border-[#e5e7eb]">
+                  ทีม
+                </th>
+                <th className="py-3 px-3 w-[10%] text-right whitespace-nowrap print:w-[10%] print:px-1 print:py-1.5 print:border print:border-[#e5e7eb]">
+                  ธ.ค. (BMI)
+                </th>
+                <th className="py-3 px-3 w-[10%] text-right whitespace-nowrap print:w-[10%] print:px-1 print:py-1.5 print:border print:border-[#e5e7eb]">
+                  ครั้ง 2 (BMI)
+                </th>
+                <th className="py-3 px-3 w-[10%] text-right whitespace-nowrap print:w-[10%] print:px-1 print:py-1.5 print:border print:border-[#e5e7eb]">
+                  ครั้ง 4 (BMI)
+                </th>
+                <th className="py-3 px-3 w-[10%] text-right whitespace-nowrap print:w-[7%] print:px-1 print:py-1.5 print:border print:border-[#e5e7eb]">
+                  ผลรอบท้าย
+                </th>
+                <th className="py-3 px-3 w-[76px] whitespace-nowrap print:w-[6%] print:px-1 print:py-1.5 print:border print:border-[#e5e7eb]">
+                  สถานะ
+                </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#fbe8f2] text-sm">
+            <tbody className="divide-y divide-[#fbe8f2] text-sm print:text-[9px]">
               {loading ? (
                 Array.from({ length: 5 }).map((_, idx) => (
                   <tr key={idx} className="animate-pulse">
@@ -721,31 +823,43 @@ export function BmiSummaryReport({ onOpenSqlSetup }: BmiSummaryReportProps) {
               ) : (
                 filteredRows.map((row) => (
                   <tr key={String(row.hn)} className="hover:bg-[#fdf2f7]">
-                    <td className="py-2.5 px-3 font-mono text-xs text-[#831843] tabular-nums whitespace-nowrap">
+                    <td className="py-2.5 px-3 font-mono text-xs text-[#831843] tabular-nums whitespace-nowrap print:text-[9px] print:px-1.5 print:py-1 print:align-top print:border print:border-[#e5e7eb]">
                       {row.hn}
                     </td>
-                    <td className="py-2.5 px-3 font-medium text-[#1f2937] truncate" title={formatFullName(row)}>
+                    <td
+                      className="py-2.5 px-3 font-medium text-[#1f2937] truncate print:whitespace-normal print:break-words print:px-1.5 print:py-1 print:align-top print:border print:border-[#e5e7eb]"
+                      title={formatFullName(row)}
+                    >
                       {formatFullName(row)}
                     </td>
-                    <td className="py-2.5 px-3 text-[#4b5563] truncate" title={row.dept || ''}>
+                    <td
+                      className="py-2.5 px-3 text-[#4b5563] truncate print:whitespace-normal print:break-words print:px-1.5 print:py-1 print:align-top print:border print:border-[#e5e7eb]"
+                      title={row.dept || ''}
+                    >
                       {row.dept || '-'}
                     </td>
-                    <td className="py-2.5 px-3 text-[#4b5563] truncate" title={row.position || ''}>
+                    <td
+                      className="py-2.5 px-3 text-[#4b5563] truncate print:whitespace-normal print:break-words print:px-1.5 print:py-1 print:align-top print:border print:border-[#e5e7eb]"
+                      title={row.position || ''}
+                    >
                       {row.position || '-'}
                     </td>
-                    <td className="py-2.5 px-3 text-[#831843] truncate" title={row.team || ''}>
+                    <td
+                      className="py-2.5 px-3 text-[#831843] truncate print:whitespace-normal print:break-words print:px-1.5 print:py-1 print:align-top print:border print:border-[#e5e7eb]"
+                      title={row.team || ''}
+                    >
                       {row.team || '-'}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono text-xs text-[#374151] tabular-nums whitespace-nowrap">
+                    <td className="py-2.5 px-3 text-right font-mono text-xs text-[#374151] tabular-nums whitespace-nowrap print:text-[8.5px] print:px-1 print:py-1 print:align-top print:border print:border-[#e5e7eb]">
                       {row.beforeweight ?? '-'} ({row.beforebmi ?? '-'})
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono text-xs text-[#374151] tabular-nums whitespace-nowrap">
+                    <td className="py-2.5 px-3 text-right font-mono text-xs text-[#374151] tabular-nums whitespace-nowrap print:text-[8.5px] print:px-1 print:py-1 print:align-top print:border print:border-[#e5e7eb]">
                       {row.weight02 ?? '-'} ({row.bmi02 ?? '-'})
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono text-xs text-[#374151] tabular-nums whitespace-nowrap">
+                    <td className="py-2.5 px-3 text-right font-mono text-xs text-[#374151] tabular-nums whitespace-nowrap print:text-[8.5px] print:px-1 print:py-1 print:align-top print:border print:border-[#e5e7eb]">
                       {row.weight04 ?? '-'} ({row.bmi04 ?? '-'})
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono text-xs tabular-nums whitespace-nowrap">
+                    <td className="py-2.5 px-3 text-right font-mono text-xs tabular-nums whitespace-nowrap print:text-[8.5px] print:px-1 print:py-1 print:align-top print:border print:border-[#e5e7eb]">
                       <span
                         className={
                           row.resultfinish != null && Number(row.resultfinish) < 0
@@ -756,7 +870,7 @@ export function BmiSummaryReport({ onOpenSqlSetup }: BmiSummaryReportProps) {
                         {formatSigned(row.resultfinish)}
                       </span>
                     </td>
-                    <td className="py-2.5 px-3 text-xs text-[#9d174d] whitespace-nowrap">
+                    <td className="py-2.5 px-3 text-xs text-[#9d174d] whitespace-nowrap print:text-[8.5px] print:px-1 print:py-1 print:align-top print:whitespace-normal print:border print:border-[#e5e7eb]">
                       {row.status || 'ปกติ'}
                     </td>
                   </tr>
