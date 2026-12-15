@@ -1386,7 +1386,9 @@ export function WeightTrackingSection({
         }
         subtitle={
           modalRoundTab === 'all'
-            ? 'กรอกข้อมูลที่ต้องการบันทึก (จำเป็นเฉพาะ HN) ระบบคำนวณ BMI คะแนนพฤติกรรม และสรุปผลให้อัตโนมัติ'
+            ? isNewRecord
+              ? 'กรอกข้อมูลที่ต้องการบันทึก (จำเป็นเฉพาะ HN) ระบบคำนวณ BMI คะแนนพฤติกรรม และสรุปผลให้อัตโนมัติ'
+              : undefined
             : 'เลือกรอบการติดตามเพื่อบันทึกเฉพาะครั้งที่ต้องการ หรือสลับไปดูข้อมูลทั้งหมดได้'
         }
         maxWidthClass="max-w-5xl"
@@ -1461,12 +1463,16 @@ export function WeightTrackingSection({
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-[#f3c4da]">
                   <div>
                     <div className="text-sm font-semibold text-[#831843]">
-                      {[form.title, form.fname, form.lname].filter(Boolean).join(' ') ||
-                        'ยังไม่ระบุชื่อ-นามสกุล'}
+                      {(isNewRecord
+                        ? [form.title, form.fname, form.lname]
+                        : [form.fname, form.lname]
+                      )
+                        .filter(Boolean)
+                        .join(' ') || 'ยังไม่ระบุชื่อ-นามสกุล'}
                     </div>
                     <div className="text-xs text-[#9d174d] mt-0.5">
-                      HN: <span className="font-mono font-medium">{form.hn || '-'}</span> •{' '}
-                      {form.position || '-'} • {form.dept || '-'} • ทีม:{' '}
+                      HN: <span className="font-mono font-medium">{form.hn || '-'}</span>
+                      {isNewRecord && ` • ${form.position || '-'}`} • {form.dept || '-'} • ทีม:{' '}
                       {form.team || '-'}
                     </div>
                   </div>
@@ -1485,20 +1491,26 @@ export function WeightTrackingSection({
                   )}
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
-                  <div>
-                    <label className="block text-[11px] font-medium text-[#9d174d] mb-1">
-                      ส่วนสูง (ซม.)
-                    </label>
-                    <input
-                      type="number"
-                      step="any"
-                      value={form.hight}
-                      onChange={(e) => updateFormField('hight', e.target.value)}
-                      placeholder="ซม."
-                      className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-lg border border-[#eebcd3] bg-white text-[#1f2937] focus:outline-none focus:ring-2 focus:ring-[#db2777]/20 focus:border-[#be185d]"
-                    />
-                  </div>
+                <div
+                  className={`grid grid-cols-2 sm:grid-cols-3 ${
+                    isNewRecord ? 'lg:grid-cols-6' : 'lg:grid-cols-5'
+                  } gap-3 text-xs`}
+                >
+                  {isNewRecord && (
+                    <div>
+                      <label className="block text-[11px] font-medium text-[#9d174d] mb-1">
+                        ส่วนสูง (ซม.)
+                      </label>
+                      <input
+                        type="number"
+                        step="any"
+                        value={form.hight}
+                        onChange={(e) => updateFormField('hight', e.target.value)}
+                        placeholder="ซม."
+                        className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-lg border border-[#eebcd3] bg-white text-[#1f2937] focus:outline-none focus:ring-2 focus:ring-[#db2777]/20 focus:border-[#be185d]"
+                      />
+                    </div>
+                  )}
                   <div className="px-3 py-1.5 rounded-lg bg-white border border-[#f3c4da]">
                     <div className="text-[11px] text-[#9d174d]">ธ.ค. (นน. / BMI)</div>
                     <div className="font-mono font-semibold text-[#831843] tabular-nums mt-0.5">
@@ -2006,7 +2018,11 @@ export function WeightTrackingSection({
               )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <div
+              className={`grid grid-cols-1 sm:grid-cols-2 ${
+                isNewRecord ? 'lg:grid-cols-4' : 'lg:grid-cols-3'
+              } gap-3.5`}
+            >
               <div>
                 <label className="block text-xs font-medium text-[#831843] mb-1">
                   hn <span className="text-[#dc2626]">*</span>
@@ -2021,18 +2037,20 @@ export function WeightTrackingSection({
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-medium text-[#831843] mb-1">
-                  คำนำหน้าชื่อ
-                </label>
-                <input
-                  type="text"
-                  value={form.title}
-                  onChange={(e) => updateFormField('title', e.target.value)}
-                  placeholder="เช่น นาย / นาง / น.ส."
-                  className={inputClass('title')}
-                />
-              </div>
+              {isNewRecord && (
+                <div>
+                  <label className="block text-xs font-medium text-[#831843] mb-1">
+                    คำนำหน้าชื่อ
+                  </label>
+                  <input
+                    type="text"
+                    value={form.title}
+                    onChange={(e) => updateFormField('title', e.target.value)}
+                    placeholder="เช่น นาย / นาง / น.ส."
+                    className={inputClass('title')}
+                  />
+                </div>
+              )}
 
               <div>
                 <label className="block text-xs font-medium text-[#831843] mb-1">
@@ -2060,50 +2078,52 @@ export function WeightTrackingSection({
                 />
               </div>
 
-              <div ref={posPickerRef} className="relative">
-                <label className="block text-xs font-medium text-[#831843] mb-1">
-                  ตำแหน่ง
-                </label>
-                <div className="relative">
-                  <input
-                    type="text"
-                    value={form.position}
-                    onFocus={() => setPosPickerOpen(true)}
-                    onChange={(e) => {
-                      updateFormField('position', e.target.value);
-                      setPosPickerOpen(true);
-                    }}
-                    placeholder="เลือกหรือพิมพ์ตำแหน่ง..."
-                    className={`${inputClass('position')} pr-9`}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setPosPickerOpen((v) => !v)}
-                    tabIndex={-1}
-                    aria-label="แสดงตัวเลือกตำแหน่ง"
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#9d174d]"
-                  >
-                    <ChevronDown className="w-4 h-4" />
-                  </button>
-                </div>
-                {posPickerOpen && filteredPositionOptions.length > 0 && (
-                  <div className="absolute z-30 mt-1 w-full bg-white border border-[#eebcd3] rounded-xl shadow-lg max-h-48 overflow-y-auto divide-y divide-[#fbe8f2]">
-                    {filteredPositionOptions.map((item) => (
-                      <button
-                        key={item.position}
-                        type="button"
-                        onClick={() => {
-                          updateFormField('position', item.position);
-                          setPosPickerOpen(false);
-                        }}
-                        className="w-full text-left px-3 py-2 text-sm text-[#1f2937] hover:bg-[#fce7f3]"
-                      >
-                        {item.position}
-                      </button>
-                    ))}
+              {isNewRecord && (
+                <div ref={posPickerRef} className="relative">
+                  <label className="block text-xs font-medium text-[#831843] mb-1">
+                    ตำแหน่ง
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="text"
+                      value={form.position}
+                      onFocus={() => setPosPickerOpen(true)}
+                      onChange={(e) => {
+                        updateFormField('position', e.target.value);
+                        setPosPickerOpen(true);
+                      }}
+                      placeholder="เลือกหรือพิมพ์ตำแหน่ง..."
+                      className={`${inputClass('position')} pr-9`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setPosPickerOpen((v) => !v)}
+                      tabIndex={-1}
+                      aria-label="แสดงตัวเลือกตำแหน่ง"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#9d174d]"
+                    >
+                      <ChevronDown className="w-4 h-4" />
+                    </button>
                   </div>
-                )}
-              </div>
+                  {posPickerOpen && filteredPositionOptions.length > 0 && (
+                    <div className="absolute z-30 mt-1 w-full bg-white border border-[#eebcd3] rounded-xl shadow-lg max-h-48 overflow-y-auto divide-y divide-[#fbe8f2]">
+                      {filteredPositionOptions.map((item) => (
+                        <button
+                          key={item.position}
+                          type="button"
+                          onClick={() => {
+                            updateFormField('position', item.position);
+                            setPosPickerOpen(false);
+                          }}
+                          className="w-full text-left px-3 py-2 text-sm text-[#1f2937] hover:bg-[#fce7f3]"
+                        >
+                          {item.position}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div ref={deptPickerRef} className="relative">
                 <label className="block text-xs font-medium text-[#831843] mb-1">
@@ -2150,18 +2170,20 @@ export function WeightTrackingSection({
                 )}
               </div>
 
-              <div>
-                <label className="block text-xs font-medium text-[#831843] mb-1">
-                  เบอร์ติดต่อ
-                </label>
-                <input
-                  type="text"
-                  value={form.mobile}
-                  onChange={(e) => updateFormField('mobile', e.target.value)}
-                  placeholder="08xxxxxxxx"
-                  className={`${inputClass('mobile')} font-mono tabular-nums`}
-                />
-              </div>
+              {isNewRecord && (
+                <div>
+                  <label className="block text-xs font-medium text-[#831843] mb-1">
+                    เบอร์ติดต่อ
+                  </label>
+                  <input
+                    type="text"
+                    value={form.mobile}
+                    onChange={(e) => updateFormField('mobile', e.target.value)}
+                    placeholder="08xxxxxxxx"
+                    className={`${inputClass('mobile')} font-mono tabular-nums`}
+                  />
+                </div>
+              )}
 
               <div>
                 <label className="block text-xs font-medium text-[#831843] mb-1">
@@ -2176,161 +2198,165 @@ export function WeightTrackingSection({
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-medium text-[#831843] mb-1">
-                  เพศ
-                </label>
-                <input
-                  type="text"
-                  value={form.sex}
-                  onChange={(e) => updateFormField('sex', e.target.value)}
-                  placeholder="ชาย / หญิง"
-                  className={inputClass('sex')}
-                />
-              </div>
+              {isNewRecord && (
+                <>
+                  <div>
+                    <label className="block text-xs font-medium text-[#831843] mb-1">
+                      เพศ
+                    </label>
+                    <input
+                      type="text"
+                      value={form.sex}
+                      onChange={(e) => updateFormField('sex', e.target.value)}
+                      placeholder="ชาย / หญิง"
+                      className={inputClass('sex')}
+                    />
+                  </div>
 
-              <div>
-                <label className="block text-xs font-medium text-[#831843] mb-1">
-                  อายุ
-                </label>
-                <input
-                  type="number"
-                  step="any"
-                  value={form.age}
-                  onChange={(e) => updateFormField('age', e.target.value)}
-                  className={`${inputClass('age')} font-mono tabular-nums`}
-                />
-              </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#831843] mb-1">
+                      อายุ
+                    </label>
+                    <input
+                      type="number"
+                      step="any"
+                      value={form.age}
+                      onChange={(e) => updateFormField('age', e.target.value)}
+                      className={`${inputClass('age')} font-mono tabular-nums`}
+                    />
+                  </div>
 
-              <div>
-                <label className="block text-xs font-medium text-[#831843] mb-1">
-                  ส่วนสูง (ซม.)
-                </label>
-                <input
-                  type="number"
-                  step="any"
-                  value={form.hight}
-                  onChange={(e) => updateFormField('hight', e.target.value)}
-                  className={`${inputClass('hight')} font-mono tabular-nums`}
-                />
-              </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#831843] mb-1">
+                      ส่วนสูง (ซม.)
+                    </label>
+                    <input
+                      type="number"
+                      step="any"
+                      value={form.hight}
+                      onChange={(e) => updateFormField('hight', e.target.value)}
+                      className={`${inputClass('hight')} font-mono tabular-nums`}
+                    />
+                  </div>
 
-              <div>
-                <label className="block text-xs font-medium text-[#831843] mb-1">
-                  น้ำหนัก (กก.)
-                </label>
-                <input
-                  type="number"
-                  step="any"
-                  value={form.weight}
-                  onChange={(e) => updateFormField('weight', e.target.value)}
-                  className={`${inputClass('weight')} font-mono tabular-nums`}
-                />
-              </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#831843] mb-1">
+                      น้ำหนัก (กก.)
+                    </label>
+                    <input
+                      type="number"
+                      step="any"
+                      value={form.weight}
+                      onChange={(e) => updateFormField('weight', e.target.value)}
+                      className={`${inputClass('weight')} font-mono tabular-nums`}
+                    />
+                  </div>
 
-              <div>
-                <label className="block text-xs font-medium text-[#831843] mb-1">
-                  ดัชนีมวลกาย
-                </label>
-                <input
-                  type="number"
-                  step="any"
-                  value={form.bmi}
-                  onChange={(e) => updateFormField('bmi', e.target.value)}
-                  className={`${inputClass('bmi', true)} font-mono tabular-nums`}
-                />
-              </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#831843] mb-1">
+                      ดัชนีมวลกาย
+                    </label>
+                    <input
+                      type="number"
+                      step="any"
+                      value={form.bmi}
+                      onChange={(e) => updateFormField('bmi', e.target.value)}
+                      className={`${inputClass('bmi', true)} font-mono tabular-nums`}
+                    />
+                  </div>
 
-              <div>
-                <label className="block text-xs font-medium text-[#831843] mb-1">
-                  แปลผลดัชนีมวลกาย
-                </label>
-                <input
-                  type="text"
-                  value={form.rebmi}
-                  onChange={(e) => updateFormField('rebmi', e.target.value)}
-                  placeholder="ปกติ / น้ำหนักเกิน / อ้วน"
-                  className={inputClass('rebmi')}
-                />
-              </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#831843] mb-1">
+                      แปลผลดัชนีมวลกาย
+                    </label>
+                    <input
+                      type="text"
+                      value={form.rebmi}
+                      onChange={(e) => updateFormField('rebmi', e.target.value)}
+                      placeholder="ปกติ / น้ำหนักเกิน / อ้วน"
+                      className={inputClass('rebmi')}
+                    />
+                  </div>
 
-              <div>
-                <label className="block text-xs font-medium text-[#831843] mb-1">
-                  systolic
-                </label>
-                <input
-                  type="number"
-                  step="any"
-                  value={form.systolic}
-                  onChange={(e) => updateFormField('systolic', e.target.value)}
-                  className={`${inputClass('systolic')} font-mono tabular-nums`}
-                />
-              </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#831843] mb-1">
+                      systolic
+                    </label>
+                    <input
+                      type="number"
+                      step="any"
+                      value={form.systolic}
+                      onChange={(e) => updateFormField('systolic', e.target.value)}
+                      className={`${inputClass('systolic')} font-mono tabular-nums`}
+                    />
+                  </div>
 
-              <div>
-                <label className="block text-xs font-medium text-[#831843] mb-1">
-                  diastolic
-                </label>
-                <input
-                  type="number"
-                  step="any"
-                  value={form.diastolic}
-                  onChange={(e) => updateFormField('diastolic', e.target.value)}
-                  className={`${inputClass('diastolic')} font-mono tabular-nums`}
-                />
-              </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#831843] mb-1">
+                      diastolic
+                    </label>
+                    <input
+                      type="number"
+                      step="any"
+                      value={form.diastolic}
+                      onChange={(e) => updateFormField('diastolic', e.target.value)}
+                      className={`${inputClass('diastolic')} font-mono tabular-nums`}
+                    />
+                  </div>
 
-              <div>
-                <label className="block text-xs font-medium text-[#831843] mb-1">
-                  FBS
-                </label>
-                <input
-                  type="number"
-                  step="any"
-                  value={form.fbs}
-                  onChange={(e) => updateFormField('fbs', e.target.value)}
-                  className={`${inputClass('fbs')} font-mono tabular-nums`}
-                />
-              </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#831843] mb-1">
+                      FBS
+                    </label>
+                    <input
+                      type="number"
+                      step="any"
+                      value={form.fbs}
+                      onChange={(e) => updateFormField('fbs', e.target.value)}
+                      className={`${inputClass('fbs')} font-mono tabular-nums`}
+                    />
+                  </div>
 
-              <div>
-                <label className="block text-xs font-medium text-[#831843] mb-1">
-                  โรคเบาหวาน
-                </label>
-                <input
-                  type="text"
-                  value={form.dm}
-                  onChange={(e) => updateFormField('dm', e.target.value)}
-                  placeholder="y / n หรือ ปกติ / ป่วย"
-                  className={inputClass('dm')}
-                />
-              </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#831843] mb-1">
+                      โรคเบาหวาน
+                    </label>
+                    <input
+                      type="text"
+                      value={form.dm}
+                      onChange={(e) => updateFormField('dm', e.target.value)}
+                      placeholder="y / n หรือ ปกติ / ป่วย"
+                      className={inputClass('dm')}
+                    />
+                  </div>
 
-              <div>
-                <label className="block text-xs font-medium text-[#831843] mb-1">
-                  แปลผลความดัน
-                </label>
-                <input
-                  type="text"
-                  value={form.rebp}
-                  onChange={(e) => updateFormField('rebp', e.target.value)}
-                  placeholder="ปกติ / ความดันโลหิตสูง"
-                  className={inputClass('rebp')}
-                />
-              </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#831843] mb-1">
+                      แปลผลความดัน
+                    </label>
+                    <input
+                      type="text"
+                      value={form.rebp}
+                      onChange={(e) => updateFormField('rebp', e.target.value)}
+                      placeholder="ปกติ / ความดันโลหิตสูง"
+                      className={inputClass('rebp')}
+                    />
+                  </div>
 
-              <div>
-                <label className="block text-xs font-medium text-[#831843] mb-1">
-                  โรคความดันโลหิตสูง
-                </label>
-                <input
-                  type="text"
-                  value={form.ht}
-                  onChange={(e) => updateFormField('ht', e.target.value)}
-                  placeholder="y / n หรือ ปกติ / ป่วย"
-                  className={inputClass('ht')}
-                />
-              </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#831843] mb-1">
+                      โรคความดันโลหิตสูง
+                    </label>
+                    <input
+                      type="text"
+                      value={form.ht}
+                      onChange={(e) => updateFormField('ht', e.target.value)}
+                      placeholder="y / n หรือ ปกติ / ป่วย"
+                      className={inputClass('ht')}
+                    />
+                  </div>
+                </>
+              )}
             </div>
           </div>
 
