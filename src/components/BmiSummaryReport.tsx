@@ -72,6 +72,34 @@ function formatSigned(val: number | null | undefined): string {
   return `${num > 0 ? '+' : ''}${num.toFixed(2)}`;
 }
 
+function compareHn(a: TblBmi, b: TblBmi): number {
+  const aStr = String(a.hn ?? '').trim();
+  const bStr = String(b.hn ?? '').trim();
+  const aNum = Number(aStr);
+  const bNum = Number(bStr);
+  if (aStr !== '' && bStr !== '' && Number.isFinite(aNum) && Number.isFinite(bNum)) {
+    return aNum - bNum;
+  }
+  return aStr.localeCompare(bStr, 'th');
+}
+
+function sortByDept(list: TblBmi[], direction: 'asc' | 'desc'): TblBmi[] {
+  return [...list].sort((a, b) => {
+    const aDept = (a.dept || '').trim();
+    const bDept = (b.dept || '').trim();
+    if (!aDept && bDept) return 1;
+    if (aDept && !bDept) return -1;
+    if (aDept !== bDept) {
+      const cmp = aDept.localeCompare(bDept, 'th', {
+        numeric: true,
+        sensitivity: 'base',
+      });
+      return direction === 'asc' ? cmp : -cmp;
+    }
+    return compareHn(a, b);
+  });
+}
+
 export function BmiSummaryReport({ onOpenSqlSetup }: BmiSummaryReportProps) {
   const [rows, setRows] = useState<TblBmi[]>([]);
   const [loading, setLoading] = useState(true);
@@ -152,6 +180,16 @@ export function BmiSummaryReport({ onOpenSqlSetup }: BmiSummaryReportProps) {
       return true;
     });
   }, [rows, teamFilter, positionFilter, deptFilter, statusFilter]);
+
+  const sortedDeptAscRows = useMemo(
+    () => sortByDept(filteredRows, 'asc'),
+    [filteredRows]
+  );
+
+  const sortedDeptDescRows = useMemo(
+    () => sortByDept(filteredRows, 'desc'),
+    [filteredRows]
+  );
 
   const summary = useMemo(() => {
     const total = filteredRows.length;
@@ -285,7 +323,7 @@ export function BmiSummaryReport({ onOpenSqlSetup }: BmiSummaryReportProps) {
   const handleExportCsv = () => {
     const header =
       '\uFEFFHN,ชื่อ-นามสกุล,ตำแหน่ง,หน่วยงาน,ทีม,เพศ,อายุ,น้ำหนัก ธค.,BMI ธค.,น้ำหนัก(1),BMI(1),น้ำหนัก(2),BMI(2),น้ำหนัก(3),BMI(3),น้ำหนัก(4),BMI(4),คะแนนรอบแรก,ร้อยละรอบแรก,คะแนนรอบสุดท้าย,ร้อยละรอบสุดท้าย,สรุปผลรอบแรก,สรุปผลรอบสุดท้าย,แปลผลBMI,แปลผลความดัน,สถานะ\n';
-    const body = filteredRows
+    const body = sortedDeptAscRows
       .map((r) => {
         const cols = [
           r.hn,
@@ -728,6 +766,7 @@ export function BmiSummaryReport({ onOpenSqlSetup }: BmiSummaryReportProps) {
                 {' · '}ตำแหน่ง: <span className="font-semibold">{positionFilter === 'ALL' ? 'ทุกตำแหน่ง' : positionFilter}</span>
                 {' · '}หน่วยงาน: <span className="font-semibold">{deptFilter === 'ALL' ? 'ทุกหน่วยงาน' : deptFilter}</span>
                 {' · '}สถานะ: <span className="font-semibold">{statusFilter === 'ALL' ? 'ทุกสถานะ' : statusFilter}</span>
+                {' · '}เรียงตามหน่วยงาน: <span className="font-semibold">มากไปน้อย</span>
               </p>
             </div>
             <div className="text-right text-[10.5px] text-[#4b5563] shrink-0">
@@ -748,9 +787,14 @@ export function BmiSummaryReport({ onOpenSqlSetup }: BmiSummaryReportProps) {
 
         {/* Screen Header */}
         <div className="px-5 py-3.5 bg-[#fdf2f7] border-b border-[#f3c4da] flex flex-wrap items-center justify-between gap-2 print:hidden">
-          <span className="text-sm font-semibold text-[#831843]">
-            รายละเอียดข้อมูลรายบุคคลตามตัวกรอง
-          </span>
+          <div className="flex flex-wrap items-baseline gap-2">
+            <span className="text-sm font-semibold text-[#831843]">
+              รายละเอียดข้อมูลรายบุคคลตามตัวกรอง
+            </span>
+            <span className="text-xs text-[#9d174d]">
+              (เรียงตามหน่วยงานจากน้อยไปมาก)
+            </span>
+          </div>
           <div className="flex items-center gap-3">
             <span className="text-xs font-mono font-semibold text-[#be185d] tabular-nums">
               ทั้งหมด {filteredRows.length.toLocaleString()} รายการ
@@ -803,7 +847,7 @@ export function BmiSummaryReport({ onOpenSqlSetup }: BmiSummaryReportProps) {
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#fbe8f2] text-sm print:text-[9px]">
+            <tbody className="divide-y divide-[#fbe8f2] text-sm print:hidden">
               {loading ? (
                 Array.from({ length: 5 }).map((_, idx) => (
                   <tr key={idx} className="animate-pulse">
@@ -814,52 +858,52 @@ export function BmiSummaryReport({ onOpenSqlSetup }: BmiSummaryReportProps) {
                     ))}
                   </tr>
                 ))
-              ) : filteredRows.length === 0 ? (
+              ) : sortedDeptAscRows.length === 0 ? (
                 <tr>
                   <td colSpan={10} className="py-12 px-4 text-center text-[#9d174d]">
                     ไม่พบข้อมูลตามเงื่อนไขที่เลือก
                   </td>
                 </tr>
               ) : (
-                filteredRows.map((row) => (
+                sortedDeptAscRows.map((row) => (
                   <tr key={String(row.hn)} className="hover:bg-[#fdf2f7]">
-                    <td className="py-2.5 px-3 font-mono text-xs text-[#831843] tabular-nums whitespace-nowrap print:text-[9px] print:px-1.5 print:py-1 print:align-top print:border print:border-[#e5e7eb]">
+                    <td className="py-2.5 px-3 font-mono text-xs text-[#831843] tabular-nums whitespace-nowrap">
                       {row.hn}
                     </td>
                     <td
-                      className="py-2.5 px-3 font-medium text-[#1f2937] truncate print:whitespace-normal print:break-words print:px-1.5 print:py-1 print:align-top print:border print:border-[#e5e7eb]"
+                      className="py-2.5 px-3 font-medium text-[#1f2937] truncate"
                       title={formatFullName(row)}
                     >
                       {formatFullName(row)}
                     </td>
                     <td
-                      className="py-2.5 px-3 text-[#4b5563] truncate print:whitespace-normal print:break-words print:px-1.5 print:py-1 print:align-top print:border print:border-[#e5e7eb]"
+                      className="py-2.5 px-3 text-[#4b5563] truncate"
                       title={row.dept || ''}
                     >
                       {row.dept || '-'}
                     </td>
                     <td
-                      className="py-2.5 px-3 text-[#4b5563] truncate print:whitespace-normal print:break-words print:px-1.5 print:py-1 print:align-top print:border print:border-[#e5e7eb]"
+                      className="py-2.5 px-3 text-[#4b5563] truncate"
                       title={row.position || ''}
                     >
                       {row.position || '-'}
                     </td>
                     <td
-                      className="py-2.5 px-3 text-[#831843] truncate print:whitespace-normal print:break-words print:px-1.5 print:py-1 print:align-top print:border print:border-[#e5e7eb]"
+                      className="py-2.5 px-3 text-[#831843] truncate"
                       title={row.team || ''}
                     >
                       {row.team || '-'}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono text-xs text-[#374151] tabular-nums whitespace-nowrap print:text-[8.5px] print:px-1 print:py-1 print:align-top print:border print:border-[#e5e7eb]">
+                    <td className="py-2.5 px-3 text-right font-mono text-xs text-[#374151] tabular-nums whitespace-nowrap">
                       {row.beforeweight ?? '-'} ({row.beforebmi ?? '-'})
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono text-xs text-[#374151] tabular-nums whitespace-nowrap print:text-[8.5px] print:px-1 print:py-1 print:align-top print:border print:border-[#e5e7eb]">
+                    <td className="py-2.5 px-3 text-right font-mono text-xs text-[#374151] tabular-nums whitespace-nowrap">
                       {row.weight02 ?? '-'} ({row.bmi02 ?? '-'})
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono text-xs text-[#374151] tabular-nums whitespace-nowrap print:text-[8.5px] print:px-1 print:py-1 print:align-top print:border print:border-[#e5e7eb]">
+                    <td className="py-2.5 px-3 text-right font-mono text-xs text-[#374151] tabular-nums whitespace-nowrap">
                       {row.weight04 ?? '-'} ({row.bmi04 ?? '-'})
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono text-xs tabular-nums whitespace-nowrap print:text-[8.5px] print:px-1 print:py-1 print:align-top print:border print:border-[#e5e7eb]">
+                    <td className="py-2.5 px-3 text-right font-mono text-xs tabular-nums whitespace-nowrap">
                       <span
                         className={
                           row.resultfinish != null && Number(row.resultfinish) < 0
@@ -870,7 +914,59 @@ export function BmiSummaryReport({ onOpenSqlSetup }: BmiSummaryReportProps) {
                         {formatSigned(row.resultfinish)}
                       </span>
                     </td>
-                    <td className="py-2.5 px-3 text-xs text-[#9d174d] whitespace-nowrap print:text-[8.5px] print:px-1 print:py-1 print:align-top print:whitespace-normal print:border print:border-[#e5e7eb]">
+                    <td className="py-2.5 px-3 text-xs text-[#9d174d] whitespace-nowrap">
+                      {row.status || 'ปกติ'}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+            <tbody className="hidden print:table-row-group divide-y divide-[#fbe8f2] text-[9px]">
+              {sortedDeptDescRows.length === 0 ? (
+                <tr>
+                  <td colSpan={10} className="py-8 px-4 text-center text-[#9d174d]">
+                    ไม่พบข้อมูลตามเงื่อนไขที่เลือก
+                  </td>
+                </tr>
+              ) : (
+                sortedDeptDescRows.map((row) => (
+                  <tr key={`print-${String(row.hn)}`}>
+                    <td className="font-mono text-[9px] text-[#831843] tabular-nums whitespace-nowrap px-1.5 py-1 align-top border border-[#e5e7eb]">
+                      {row.hn}
+                    </td>
+                    <td className="font-medium text-[#1f2937] whitespace-normal break-words px-1.5 py-1 align-top border border-[#e5e7eb]">
+                      {formatFullName(row)}
+                    </td>
+                    <td className="text-[#4b5563] whitespace-normal break-words px-1.5 py-1 align-top border border-[#e5e7eb]">
+                      {row.dept || '-'}
+                    </td>
+                    <td className="text-[#4b5563] whitespace-normal break-words px-1.5 py-1 align-top border border-[#e5e7eb]">
+                      {row.position || '-'}
+                    </td>
+                    <td className="text-[#831843] whitespace-normal break-words px-1.5 py-1 align-top border border-[#e5e7eb]">
+                      {row.team || '-'}
+                    </td>
+                    <td className="text-right font-mono text-[8.5px] text-[#374151] tabular-nums whitespace-nowrap px-1 py-1 align-top border border-[#e5e7eb]">
+                      {row.beforeweight ?? '-'} ({row.beforebmi ?? '-'})
+                    </td>
+                    <td className="text-right font-mono text-[8.5px] text-[#374151] tabular-nums whitespace-nowrap px-1 py-1 align-top border border-[#e5e7eb]">
+                      {row.weight02 ?? '-'} ({row.bmi02 ?? '-'})
+                    </td>
+                    <td className="text-right font-mono text-[8.5px] text-[#374151] tabular-nums whitespace-nowrap px-1 py-1 align-top border border-[#e5e7eb]">
+                      {row.weight04 ?? '-'} ({row.bmi04 ?? '-'})
+                    </td>
+                    <td className="text-right font-mono text-[8.5px] tabular-nums whitespace-nowrap px-1 py-1 align-top border border-[#e5e7eb]">
+                      <span
+                        className={
+                          row.resultfinish != null && Number(row.resultfinish) < 0
+                            ? 'text-[#be185d] font-semibold'
+                            : 'text-[#374151]'
+                        }
+                      >
+                        {formatSigned(row.resultfinish)}
+                      </span>
+                    </td>
+                    <td className="text-[8.5px] text-[#9d174d] whitespace-normal px-1 py-1 align-top border border-[#e5e7eb]">
                       {row.status || 'ปกติ'}
                     </td>
                   </tr>
