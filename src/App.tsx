@@ -20,6 +20,8 @@ import {
   Scale,
   ClipboardList,
   PieChart,
+  CalendarDays,
+  CalendarRange,
 } from 'lucide-react';
 import { supabase } from './lib/supabase';
 import { MeetingsSection } from './components/MeetingsSection';
@@ -29,6 +31,8 @@ import { CaloriesSection } from './components/CaloriesSection';
 import { PositionSection } from './components/PositionSection';
 import { DeptSection } from './components/DeptSection';
 import { WeightTrackingSection } from './components/WeightTrackingSection';
+import { WeeklyWeightSection } from './components/WeeklyWeightSection';
+import { WeeklyWeightReport } from './components/WeeklyWeightReport';
 import { WeightFollowUpReport } from './components/WeightFollowUpReport';
 import { BmiSummaryReport } from './components/BmiSummaryReport';
 import { ImportSection } from './components/ImportSection';
@@ -64,6 +68,7 @@ interface TableCounts {
   tblposition?: number | null;
   tbldept?: number | null;
   tblbmi?: number | null;
+  tblweight?: number | null;
   followDm?: number | null;
   followHt?: number | null;
   followResult?: number | null;
@@ -72,6 +77,7 @@ interface TableCounts {
   reportFollowSummary?: number | null;
   reportWeightFollow?: number | null;
   reportBmiSummary?: number | null;
+  reportWeeklyWeight?: number | null;
   import?: number | null;
 }
 
@@ -104,6 +110,12 @@ const NAV_GROUPS: Array<{
         label: 'ติดตามน้ำหนัก',
         tableHint: 'tblbmi',
         icon: Scale,
+      },
+      {
+        id: 'tblweight',
+        label: 'ติดตามน้ำหนักรายสัปดาห์',
+        tableHint: 'tblweight',
+        icon: CalendarDays,
       },
       {
         id: 'tblnoteex',
@@ -151,6 +163,12 @@ const NAV_GROUPS: Array<{
         label: 'รายงานผลติดตามBMI',
         tableHint: 'tblbmi (สรุปผล)',
         icon: PieChart,
+      },
+      {
+        id: 'reportWeeklyWeight',
+        label: 'รายงานติดตามน้ำหนักรายสัปดาห์',
+        tableHint: 'tblbmi + tblweight',
+        icon: CalendarRange,
       },
     ],
   },
@@ -240,7 +258,7 @@ export default function App() {
     if (!authUser) return;
     let active = true;
     async function loadSummaryCounts() {
-      const [meetRes, patRes, noteRes, calRes, posResPrimary, deptRes, bmiRes] = await Promise.all([
+      const [meetRes, patRes, noteRes, calRes, posResPrimary, deptRes, bmiRes, weightRes] = await Promise.all([
         supabase.from('tblMeet').select('idappoint', { count: 'exact', head: true }),
         supabase.from('tblpat').select('hn', { count: 'exact', head: true }),
         supabase.from('tblnoteex').select('idexp', { count: 'exact', head: true }),
@@ -248,6 +266,7 @@ export default function App() {
         supabase.from('tblposition').select('position', { count: 'exact', head: true }),
         supabase.from('tbldept').select('dept', { count: 'exact', head: true }),
         supabase.from('tblbmi').select('hn', { count: 'exact', head: true }),
+        supabase.from('tblweight').select('idweight', { count: 'exact', head: true }),
       ]);
       let posRes = posResPrimary;
       if (posRes.error) {
@@ -265,6 +284,7 @@ export default function App() {
         tblposition: posRes.error ? null : (posRes.count ?? 0),
         tbldept: deptRes.error ? null : (deptRes.count ?? 0),
         tblbmi: bmiRes.error ? null : (bmiRes.count ?? 0),
+        tblweight: weightRes.error ? null : (weightRes.count ?? 0),
       });
     }
     loadSummaryCounts();
@@ -287,6 +307,7 @@ export default function App() {
   const handlePositionCount = useCallback((c: number) => handleCountChange('tblposition', c), [handleCountChange]);
   const handleDeptCount = useCallback((c: number) => handleCountChange('tbldept', c), [handleCountChange]);
   const handleBmiCount = useCallback((c: number) => handleCountChange('tblbmi', c), [handleCountChange]);
+  const handleWeeklyWeightCount = useCallback((c: number) => handleCountChange('tblweight', c), [handleCountChange]);
 
   const refreshMeetCount = useCallback(async () => {
     const meetRes = await supabase
@@ -380,8 +401,10 @@ export default function App() {
                 const isActive = activeSection === item.id;
                 const isPinkItem =
                   item.id === 'tblbmi' ||
+                  item.id === 'tblweight' ||
                   item.id === 'reportWeightFollow' ||
-                  item.id === 'reportBmiSummary';
+                  item.id === 'reportBmiSummary' ||
+                  item.id === 'reportWeeklyWeight';
                 return (
                   <button
                     key={item.id}
@@ -511,6 +534,12 @@ export default function App() {
                 {group.items.map((item) => {
                   const Icon = item.icon;
                   const isActive = activeSection === item.id;
+                  const isPinkItem =
+                    item.id === 'tblbmi' ||
+                    item.id === 'tblweight' ||
+                    item.id === 'reportWeightFollow' ||
+                    item.id === 'reportBmiSummary' ||
+                    item.id === 'reportWeeklyWeight';
                   return (
                     <button
                       key={item.id}
@@ -521,7 +550,9 @@ export default function App() {
                       }}
                       className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium ${
                         isActive
-                          ? 'bg-[#1b6b4a] text-white'
+                          ? isPinkItem
+                            ? 'bg-[#be185d] text-white'
+                            : 'bg-[#1b6b4a] text-white'
                           : 'text-[#244a38] hover:bg-[#dfeee4]'
                       }`}
                     >
@@ -599,6 +630,12 @@ export default function App() {
               onCountChange={handleBmiCount}
             />
           )}
+          {activeSection === 'tblweight' && (
+            <WeeklyWeightSection
+              onOpenSqlSetup={() => openSqlSetup('tblweight')}
+              onCountChange={handleWeeklyWeightCount}
+            />
+          )}
           {activeSection === 'followResult' && (
             <FollowResultSection
               onOpenSqlSetup={() => openSqlSetup('follow')}
@@ -618,6 +655,9 @@ export default function App() {
           )}
           {activeSection === 'reportBmiSummary' && (
             <BmiSummaryReport onOpenSqlSetup={() => openSqlSetup('tblbmi')} />
+          )}
+          {activeSection === 'reportWeeklyWeight' && (
+            <WeeklyWeightReport onOpenSqlSetup={() => openSqlSetup('tblweight')} />
           )}
           {activeSection === 'import' && (
             <ImportSection

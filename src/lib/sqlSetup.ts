@@ -177,6 +177,52 @@ CREATE POLICY "tblbmi_delete_policy" ON public.tblbmi
   FOR DELETE TO anon, authenticated USING (true);
 `;
 
+export const SUPABASE_WEEKLY_WEIGHT_RLS_SQL = `-- ============================================================================
+-- สคริปต์สร้างตาราง เปิดสิทธิ์ Schema และตั้งค่า RLS Policy
+-- สำหรับตาราง tblweight (ติดตามน้ำหนักรายสัปดาห์)
+-- นำไปวางและกด Run ใน Supabase Dashboard -> SQL Editor
+-- ============================================================================
+
+-- 0. สร้างตาราง tblweight (หากยังไม่มี)
+CREATE TABLE IF NOT EXISTS public.tblweight (
+  idweight text PRIMARY KEY,
+  hn bigint NOT NULL,
+  fname text,
+  lname text,
+  weight numeric,
+  bmi numeric,
+  notedate date NOT NULL DEFAULT CURRENT_DATE
+);
+
+-- 1. เปิดสิทธิ์เข้าถึง Schema public
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+
+-- 2. เปิดสิทธิ์เข้าถึงตาราง tblweight (เพิ่ม ลบ แก้ไข ค้นหา)
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.tblweight TO anon, authenticated;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;
+
+-- 3. เปิดใช้งาน Row Level Security (RLS) สำหรับตาราง tblweight
+ALTER TABLE public.tblweight ENABLE ROW LEVEL SECURITY;
+
+-- 4. ตั้งค่า Row Level Security (RLS) Policy สำหรับตาราง tblweight
+DROP POLICY IF EXISTS "tblweight_select_policy" ON public.tblweight;
+DROP POLICY IF EXISTS "tblweight_insert_policy" ON public.tblweight;
+DROP POLICY IF EXISTS "tblweight_update_policy" ON public.tblweight;
+DROP POLICY IF EXISTS "tblweight_delete_policy" ON public.tblweight;
+
+CREATE POLICY "tblweight_select_policy" ON public.tblweight
+  FOR SELECT TO anon, authenticated USING (true);
+
+CREATE POLICY "tblweight_insert_policy" ON public.tblweight
+  FOR INSERT TO anon, authenticated WITH CHECK (true);
+
+CREATE POLICY "tblweight_update_policy" ON public.tblweight
+  FOR UPDATE TO anon, authenticated USING (true) WITH CHECK (true);
+
+CREATE POLICY "tblweight_delete_policy" ON public.tblweight
+  FOR DELETE TO anon, authenticated USING (true);
+`;
+
 export const SUPABASE_ORG_RLS_SQL = `-- ============================================================================
 -- สคริปต์สร้างตาราง เปิดสิทธิ์ Schema และตั้งค่า RLS Policy
 -- สำหรับตาราง tblposition (ตำแหน่ง) และ tbldept (หน่วยงาน)
@@ -252,6 +298,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.tblfollowresult TO anon, au
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.tblposition TO anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.tbldept TO anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.tblbmi TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.tblweight TO anon, authenticated;
 
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;
 
@@ -265,6 +312,7 @@ ALTER TABLE public.tblfollowresult ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tblposition ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tbldept ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tblbmi ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.tblweight ENABLE ROW LEVEL SECURITY;
 
 -- 4. RLS Policy: tblpat
 DROP POLICY IF EXISTS "tblpat_select_policy" ON public."tblpat";
@@ -399,5 +447,30 @@ CREATE POLICY "tblbmi_insert_policy" ON public.tblbmi
 CREATE POLICY "tblbmi_update_policy" ON public.tblbmi
   FOR UPDATE TO anon, authenticated USING (true) WITH CHECK (true);
 CREATE POLICY "tblbmi_delete_policy" ON public.tblbmi
+  FOR DELETE TO anon, authenticated USING (true);
+
+-- 13. RLS Policy: tblweight
+CREATE TABLE IF NOT EXISTS public.tblweight (
+  idweight text PRIMARY KEY,
+  hn bigint NOT NULL,
+  fname text,
+  lname text,
+  weight numeric,
+  bmi numeric,
+  notedate date NOT NULL DEFAULT CURRENT_DATE
+);
+
+DROP POLICY IF EXISTS "tblweight_select_policy" ON public.tblweight;
+DROP POLICY IF EXISTS "tblweight_insert_policy" ON public.tblweight;
+DROP POLICY IF EXISTS "tblweight_update_policy" ON public.tblweight;
+DROP POLICY IF EXISTS "tblweight_delete_policy" ON public.tblweight;
+
+CREATE POLICY "tblweight_select_policy" ON public.tblweight
+  FOR SELECT TO anon, authenticated USING (true);
+CREATE POLICY "tblweight_insert_policy" ON public.tblweight
+  FOR INSERT TO anon, authenticated WITH CHECK (true);
+CREATE POLICY "tblweight_update_policy" ON public.tblweight
+  FOR UPDATE TO anon, authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "tblweight_delete_policy" ON public.tblweight
   FOR DELETE TO anon, authenticated USING (true);
 `;

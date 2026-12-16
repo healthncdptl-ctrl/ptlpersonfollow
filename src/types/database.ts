@@ -123,6 +123,16 @@ export interface TblBmi {
   status: string | null;
 }
 
+export interface TblWeight {
+  idweight: string;
+  hn: number | string;
+  fname: string | null;
+  lname: string | null;
+  weight: number | null;
+  bmi: number | null;
+  notedate: string;
+}
+
 export type ActiveSection =
   | 'tblMeete'
   | 'tblpat'
@@ -131,6 +141,7 @@ export type ActiveSection =
   | 'tblposition'
   | 'tbldept'
   | 'tblbmi'
+  | 'tblweight'
   | 'followDm'
   | 'followHt'
   | 'followResult'
@@ -139,4 +150,5 @@ export type ActiveSection =
   | 'reportFollowSummary'
   | 'reportWeightFollow'
   | 'reportBmiSummary'
+  | 'reportWeeklyWeight'
   | 'import';

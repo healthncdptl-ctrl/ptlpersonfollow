@@ -7,10 +7,11 @@ import {
   SUPABASE_ORG_RLS_SQL,
   SUPABASE_POSITION_RLS_SQL,
   SUPABASE_RLS_SQL,
+  SUPABASE_WEEKLY_WEIGHT_RLS_SQL,
 } from '../lib/sqlSetup';
 import { showSaveSuccessAlert } from '../lib/alerts';
 
-export type SqlScriptTab = 'tblbmi' | 'tblposition' | 'org' | 'follow' | 'all';
+export type SqlScriptTab = 'tblbmi' | 'tblweight' | 'tblposition' | 'org' | 'follow' | 'all';
 
 interface SqlSetupModalProps {
   open: boolean;
@@ -35,13 +36,15 @@ export function SqlSetupModal({
   const activeSql =
     scriptTab === 'tblbmi'
       ? SUPABASE_BMI_RLS_SQL
-      : scriptTab === 'tblposition'
-        ? SUPABASE_POSITION_RLS_SQL
-        : scriptTab === 'org'
-          ? SUPABASE_ORG_RLS_SQL
-          : scriptTab === 'follow'
-            ? SUPABASE_FOLLOW_RLS_SQL
-            : SUPABASE_RLS_SQL;
+      : scriptTab === 'tblweight'
+        ? SUPABASE_WEEKLY_WEIGHT_RLS_SQL
+        : scriptTab === 'tblposition'
+          ? SUPABASE_POSITION_RLS_SQL
+          : scriptTab === 'org'
+            ? SUPABASE_ORG_RLS_SQL
+            : scriptTab === 'follow'
+              ? SUPABASE_FOLLOW_RLS_SQL
+              : SUPABASE_RLS_SQL;
 
   const handleCopy = async () => {
     try {
@@ -65,13 +68,15 @@ export function SqlSetupModal({
     a.download =
       scriptTab === 'tblbmi'
         ? 'supabase_tblbmi_rls_setup.sql'
-        : scriptTab === 'tblposition'
-          ? 'supabase_tblposition_rls_setup.sql'
-          : scriptTab === 'org'
-            ? 'supabase_position_dept_setup.sql'
-            : scriptTab === 'follow'
-              ? 'supabase_follow_rls_setup.sql'
-              : 'supabase_rls_setup.sql';
+        : scriptTab === 'tblweight'
+          ? 'supabase_tblweight_rls_setup.sql'
+          : scriptTab === 'tblposition'
+            ? 'supabase_tblposition_rls_setup.sql'
+            : scriptTab === 'org'
+              ? 'supabase_position_dept_setup.sql'
+              : scriptTab === 'follow'
+                ? 'supabase_follow_rls_setup.sql'
+                : 'supabase_rls_setup.sql';
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -109,6 +114,17 @@ export function SqlSetupModal({
               }`}
             >
               tblbmi (ติดตามน้ำหนัก)
+            </button>
+            <button
+              type="button"
+              onClick={() => setScriptTab('tblweight')}
+              className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
+                scriptTab === 'tblweight'
+                  ? 'bg-white text-[#145339] shadow-xs'
+                  : 'text-[#4e705f] hover:text-[#163024]'
+              }`}
+            >
+              tblweight (รายสัปดาห์)
             </button>
             <button
               type="button"
