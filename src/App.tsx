@@ -40,6 +40,7 @@ import { ChronicFollowUpReport } from './components/ChronicFollowUpReport';
 import { FollowUpFormSection } from './components/FollowUpFormSection';
 import { FollowResultSection } from './components/FollowResultSection';
 import { FollowUpSummaryReport } from './components/FollowUpSummaryReport';
+import { ExerciseSummaryReport } from './components/ExerciseSummaryReport';
 import { SqlSetupModal, type SqlScriptTab } from './components/SqlSetupModal';
 import { HnLoginGate, type AuthStaffUser } from './components/HnLoginGate';
 import type { ActiveSection } from './types/database';
@@ -78,6 +79,7 @@ interface TableCounts {
   reportWeightFollow?: number | null;
   reportBmiSummary?: number | null;
   reportWeeklyWeight?: number | null;
+  reportExerciseSummary?: number | null;
   import?: number | null;
 }
 
@@ -169,6 +171,12 @@ const NAV_GROUPS: Array<{
         label: 'รายงานติดตามน้ำหนักรายสัปดาห์',
         tableHint: 'tblbmi + tblweight',
         icon: CalendarRange,
+      },
+      {
+        id: 'reportExerciseSummary',
+        label: 'สรุปผลออกกำลังกาย',
+        tableHint: 'tblnoteex',
+        icon: Flame,
       },
     ],
   },
@@ -658,6 +666,9 @@ export default function App() {
           )}
           {activeSection === 'reportWeeklyWeight' && (
             <WeeklyWeightReport onOpenSqlSetup={() => openSqlSetup('tblweight')} />
+          )}
+          {activeSection === 'reportExerciseSummary' && (
+            <ExerciseSummaryReport onOpenSqlSetup={() => openSqlSetup('all')} />
           )}
           {activeSection === 'import' && (
             <ImportSection

@@ -151,4 +151,5 @@ export type ActiveSection =
   | 'reportWeightFollow'
   | 'reportBmiSummary'
   | 'reportWeeklyWeight'
+  | 'reportExerciseSummary'
   | 'import';
