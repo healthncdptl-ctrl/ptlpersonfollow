@@ -5,7 +5,9 @@ import {
   RotateCcw,
   ShieldAlert,
   Printer,
+  FileSpreadsheet,
 } from 'lucide-react';
+import * as XLSX from 'xlsx';
 import { supabase, parseSupabaseError } from '../lib/supabase';
 import {
   formatFullName,
@@ -368,6 +370,70 @@ export function BmiSummaryReport({ onOpenSqlSetup }: BmiSummaryReportProps) {
     URL.revokeObjectURL(url);
   };
 
+  const handleExportExcel = () => {
+    const excelRows = sortedDeptAscRows.map((r) => ({
+      HN: r.hn,
+      'ชื่อ-นามสกุล': formatFullName(r),
+      ตำแหน่ง: r.position || '',
+      หน่วยงาน: r.dept || '',
+      ทีม: r.team || '',
+      เพศ: r.sex || '',
+      อายุ: r.age ?? '',
+      'น้ำหนัก ธ.ค.': r.beforeweight ?? '',
+      'BMI ธ.ค.': r.beforebmi ?? '',
+      'น้ำหนัก(1)': r.weight01 ?? '',
+      'BMI(1)': r.bmi01 ?? '',
+      'น้ำหนัก(2)': r.weight02 ?? '',
+      'BMI(2)': r.bmi02 ?? '',
+      'น้ำหนัก(3)': r.weight03 ?? '',
+      'BMI(3)': r.bmi03 ?? '',
+      'น้ำหนัก(4)': r.weight04 ?? '',
+      'BMI(4)': r.bmi04 ?? '',
+      คะแนนรอบแรก: r.totalbev ?? '',
+      ร้อยละรอบแรก: r.perbev ?? '',
+      คะแนนรอบสุดท้าย: r.totalfi ?? '',
+      ร้อยละรอบสุดท้าย: r.perfi ?? '',
+      สรุปผลรอบแรก: r.resultst ?? '',
+      สรุปผลรอบสุดท้าย: r.resultfinish ?? '',
+      'แปลผล BMI': r.rebmi || '',
+      แปลผลความดัน: r.rebp || '',
+      สถานะ: r.status || 'ปกติ',
+    }));
+
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.json_to_sheet(excelRows);
+    ws['!cols'] = [
+      { wch: 10 }, // HN
+      { wch: 24 }, // ชื่อ-นามสกุล
+      { wch: 20 }, // ตำแหน่ง
+      { wch: 22 }, // หน่วยงาน
+      { wch: 14 }, // ทีม
+      { wch: 8 },  // เพศ
+      { wch: 8 },  // อายุ
+      { wch: 12 }, // น้ำหนัก ธ.ค.
+      { wch: 10 }, // BMI ธ.ค.
+      { wch: 11 }, // น้ำหนัก(1)
+      { wch: 10 }, // BMI(1)
+      { wch: 11 }, // น้ำหนัก(2)
+      { wch: 10 }, // BMI(2)
+      { wch: 11 }, // น้ำหนัก(3)
+      { wch: 10 }, // BMI(3)
+      { wch: 11 }, // น้ำหนัก(4)
+      { wch: 10 }, // BMI(4)
+      { wch: 12 }, // คะแนนรอบแรก
+      { wch: 12 }, // ร้อยละรอบแรก
+      { wch: 14 }, // คะแนนรอบสุดท้าย
+      { wch: 14 }, // ร้อยละรอบสุดท้าย
+      { wch: 12 }, // สรุปผลรอบแรก
+      { wch: 14 }, // สรุปผลรอบสุดท้าย
+      { wch: 20 }, // แปลผล BMI
+      { wch: 20 }, // แปลผลความดัน
+      { wch: 12 }, // สถานะ
+    ];
+    XLSX.utils.book_append_sheet(wb, ws, 'รายบุคคลตามตัวกรอง');
+    XLSX.writeFile(wb, 'bmi_individual_report.xlsx');
+  };
+
   const handlePrintPortraitA4 = () => {
     window.print();
   };
@@ -411,6 +477,15 @@ export function BmiSummaryReport({ onOpenSqlSetup }: BmiSummaryReportProps) {
             >
               <Download className="w-4 h-4" />
               <span>ส่งออก CSV</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleExportExcel}
+              disabled={filteredRows.length === 0}
+              className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium rounded-xl border border-[#eebcd3] bg-[#fdf2f7] text-[#831843] hover:bg-[#fce7f3] disabled:opacity-45 transition-colors whitespace-nowrap shrink-0"
+            >
+              <FileSpreadsheet className="w-4 h-4" />
+              <span>ส่งออก .xlsx</span>
             </button>
             <button
               type="button"
@@ -795,15 +870,24 @@ export function BmiSummaryReport({ onOpenSqlSetup }: BmiSummaryReportProps) {
               (เรียงตามหน่วยงานจากน้อยไปมาก)
             </span>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             <span className="text-xs font-mono font-semibold text-[#be185d] tabular-nums">
               ทั้งหมด {filteredRows.length.toLocaleString()} รายการ
             </span>
             <button
               type="button"
+              onClick={handleExportExcel}
+              disabled={filteredRows.length === 0}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-xl border border-[#eebcd3] bg-white text-[#831843] hover:bg-[#fce7f3] disabled:opacity-45 transition-colors whitespace-nowrap shrink-0"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              <span>ส่งออก .xlsx</span>
+            </button>
+            <button
+              type="button"
               onClick={handlePrintPortraitA4}
               disabled={filteredRows.length === 0}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-xl border border-[#eebcd3] bg-white text-[#831843] hover:bg-[#fce7f3] disabled:opacity-45 transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-xl border border-[#eebcd3] bg-white text-[#831843] hover:bg-[#fce7f3] disabled:opacity-45 transition-colors whitespace-nowrap shrink-0"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>พิมพ์ (A4 แนวตั้ง)</span>
