@@ -1281,9 +1281,9 @@ export function WeightTrackingSection({
                       <td className="py-3 px-3 text-xs font-medium whitespace-nowrap">
                         <span
                           className={
-                            row.status === 'ปกติ'
+                            row.status === 'ปกติ' || row.status === 'น้ำหนักปกติแล้ว'
                               ? 'text-[#15803d]'
-                              : row.status === 'ลาออก'
+                              : row.status === 'ลาออก' || row.status === 'ไม่ให้ความร่วมมือ'
                                 ? 'text-[#b91c1c]'
                                 : 'text-[#9d174d]'
                           }

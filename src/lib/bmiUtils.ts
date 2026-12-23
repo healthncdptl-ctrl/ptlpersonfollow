@@ -8,7 +8,14 @@ export const FREQUENCY_OPTIONS = [
   'ไม่ปฏิบัติ',
 ] as const;
 
-export const BMI_STATUS_OPTIONS = ['ปกติ', 'ท้อง', 'ลาออก', 'อื่นๆ'] as const;
+export const BMI_STATUS_OPTIONS = [
+  'ปกติ',
+  'ท้อง',
+  'ลาออก',
+  'ไม่ให้ความร่วมมือ',
+  'น้ำหนักปกติแล้ว',
+  'อื่นๆ',
+] as const;
 
 export type BehaviorScoreDirection = 'forward' | 'reverse';
 
